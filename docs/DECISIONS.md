@@ -6,7 +6,7 @@ Formato: data · decisione · motivo (max due righe).
 - 2026-12-09 · **XcodeGen** (non Tuist) per generare il progetto. · Singolo file YAML leggibile, installabile con brew in CI, nessun runtime Swift aggiuntivo; il `.xcodeproj` non è versionato.
 - 2026-12-09 · **Un Swift package per modulo** in `Packages/<Nome>`. · Isolamento forte: ogni modulo dichiara esplicitamente le dipendenze e si testa da solo con `swift test`.
 - 2026-12-09 · **Swift Testing** per i test di pacchetti e unit test app, XCTest solo per UI test. · Swift Testing gira su Linux, Windows e iOS con toolchain Swift 6; XCUITest richiede XCTest.
-- 2026-12-09 · **CI su tre sistemi**: Linux (container `swift:6.2`) e Windows per i moduli puri, macOS `latest-stable` Xcode per l'app. · Il repo è pubblico (minuti gratuiti); Windows garantisce che i moduli puri compilino dove sviluppa l'utente.
+- 2026-12-09 · **CI su tre sistemi**: Linux (container `swift:6.4`) e Windows per i moduli puri, macOS `latest-stable` Xcode per l'app. · Il repo è pubblico (minuti gratuiti); Windows garantisce che i moduli puri compilino dove sviluppa l'utente.
 - 2026-12-09 · **Simulatore scelto dinamicamente** (iPad con iOS più recente) da `scripts/ci/ios-test.sh`. · I nomi dei simulatori cambiano tra versioni di Xcode; un nome fisso romperebbe la CI.
 - 2026-12-09 · **Stringhe UI in String Catalog** (`Localizable.xcstrings`, lingua sorgente `it`) con chiavi semantiche (`home.title`). · Testi separati dal codice, pronti per altre lingue.
 - 2026-12-09 · **Bundle ID provvisorio** `io.github.ignus86.guitarpractice`. · Nessun account sviluppatore per ora; si cambia in `project.yml` quando ci sarà.

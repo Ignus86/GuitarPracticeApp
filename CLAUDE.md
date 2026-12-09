@@ -46,6 +46,15 @@ and to `packages:` in `project.yml` if the app uses it.
 - Tests: Swift Testing (`import Testing`) for packages and app unit tests; XCTest for UI tests.
 
 ## Commands
+Local Swift on Windows: 6.4.3 (winget `Swift.Toolchain` + VS 2022 Build Tools). If `swift` is not on PATH
+in Git Bash (new install, old shell), set it up for that command:
+```sh
+S="$LOCALAPPDATA/Programs/Swift"
+export PATH="$S/Toolchains/6.4.3+Asserts/usr/bin:$S/Runtimes/6.4.3/usr/bin:$PATH"
+export SDKROOT=$(cygpath -w "$S/Platforms/6.4.3/Windows.platform/Developer/SDKs/Windows.sdk")
+```
+Symlink warning on `.build/debug` is harmless (enable Windows Developer Mode to silence it).
+
 ```sh
 # Pure module tests (Windows/Linux/macOS)
 cd Packages/TabModel && swift test

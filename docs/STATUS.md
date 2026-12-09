@@ -28,9 +28,8 @@ Passo 1: verificare la CI del branch `step/01-skeleton` su GitHub Actions (serve
 
 ## Cose che servono dall'utente
 - [ ] Rifare login di GitHub CLI: `gh auth login -h github.com` (il token salvato non è più valido).
-- [ ] Approvare eventuali richieste UAC durante l'installazione di Visual Studio Build Tools e Swift.
 - [ ] (Più avanti) Account sviluppatore Apple per TestFlight: per ora rimandato, si usa solo GitHub Actions.
 
 ## Ambiente locale (Windows)
 - GitHub CLI: installato (2.86.0).
-- Swift: installazione in corso (Visual Studio Build Tools + Swift.Toolchain via winget).
+- Swift: 6.4.3 installato e funzionante (test TabModel verdi in locale). Vedi CLAUDE.md per il PATH.
