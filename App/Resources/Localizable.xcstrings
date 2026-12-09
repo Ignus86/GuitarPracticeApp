@@ -1,0 +1,36 @@
+{
+  "sourceLanguage" : "it",
+  "strings" : {
+    "home.schemaVersion %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versione modello dati: %lld"
+          }
+        }
+      }
+    },
+    "home.subtitle" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esercitati sui tuoi assoli"
+          }
+        }
+      }
+    },
+    "home.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guitar Practice"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
