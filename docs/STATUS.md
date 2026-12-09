@@ -6,8 +6,8 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 
 | # | Passo | Stato |
 |---|-------|-------|
-| 1 | Scheletro repo, CLAUDE.md, XcodeGen, CI (Linux/Windows/macOS), Swift + gh su Windows | 🟡 in corso |
-| 2 | TabModel e TabImport (.gp, poi .gp5) | ⚪ da fare |
+| 1 | Scheletro repo, CLAUDE.md, XcodeGen, CI (Linux/Windows/macOS), Swift + gh su Windows | ✅ fatto |
+| 2 | TabModel e TabImport (.gp, poi .gp5) | 🟡 in corso |
 | 3 | Timeline | ⚪ da fare |
 | 4 | TabSynth, poi PitchDSP | ⚪ da fare |
 | 5 | Scoring + test end-to-end su audio sintetico | ⚪ da fare |
@@ -18,10 +18,10 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 | 10 | Workflow TestFlight, SETUP_TESTFLIGHT.md, ALPHA1_CHECKLIST.md | ⚪ da fare |
 
 ## Ultimo passo completato
-Nessuno.
+Passo 1 (PR #1): scheletro, XcodeGen, CI verde su Linux, Windows e simulatore iPad; revisione fatta, problemi importanti corretti.
 
 ## Prossimo passo
-Passo 1: verificare la CI del branch `step/01-skeleton` su GitHub Actions (serve `gh auth login`), correggere errori, revisione del reviewer, merge su main.
+Passo 2: branch `step/02-tabmodel-import`. Definire il modello completo in TabModel, poi TabImport con protocollo `TabImporter` e importatore `.gp` (zip + score.gpif), poi `.gp5`. File di prova scritti a mano (XML) e con un piccolo scrittore .gp5 nei test.
 
 ## Problemi aperti
 - Manca un AppIcon (Assets.xcassets): non serve per il simulatore, ma è obbligatorio per la build firmabile/TestFlight (passo 10).
