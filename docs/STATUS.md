@@ -7,8 +7,8 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 | # | Passo | Stato |
 |---|-------|-------|
 | 1 | Scheletro repo, CLAUDE.md, XcodeGen, CI (Linux/Windows/macOS), Swift + gh su Windows | ✅ fatto |
-| 2 | TabModel e TabImport (.gp, poi .gp5) | 🟡 in corso |
-| 3 | Timeline | ⚪ da fare |
+| 2 | TabModel e TabImport (.gp, poi .gp5) | ✅ fatto |
+| 3 | Timeline | 🟡 in corso |
 | 4 | TabSynth, poi PitchDSP | ⚪ da fare |
 | 5 | Scoring + test end-to-end su audio sintetico | ⚪ da fare |
 | 6 | PracticeCore | ⚪ da fare |
@@ -18,10 +18,10 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 | 10 | Workflow TestFlight, SETUP_TESTFLIGHT.md, ALPHA1_CHECKLIST.md | ⚪ da fare |
 
 ## Ultimo passo completato
-Passo 1 (PR #1): scheletro, XcodeGen, CI verde su Linux, Windows e simulatore iPad; revisione fatta, problemi importanti corretti.
+Passo 2 (PR #2): TabModel completo e TabImport (.gp GP7/8, .gp5 5.00/5.10), zip/inflate in Swift puro, validazione di ogni valore, test di fuzzing; 85 test verdi su Linux, Windows e iOS. Revisione fatta, problemi critici e importanti corretti.
 
 ## Prossimo passo
-Passo 2: branch `step/02-tabmodel-import`. Definire il modello completo in TabModel, poi TabImport con protocollo `TabImporter` e importatore `.gp` (zip + score.gpif), poi `.gp5`. File di prova scritti a mano (XML) e con un piccolo scrittore .gp5 nei test.
+Passo 3: branch `step/03-timeline`. Modulo Timeline: da Song + traccia scelta + intervallo di battute + fattore di velocità a una sequenza di note attese con tempo assoluto in secondi (ritornelli, finali alternativi, cambi di tempo, legature, triplet feel), con altezza MIDI e flag per le note da saltare (accordi, dead, ghost, armonici).
 
 ## Problemi aperti
 - Da verificare con file reali dell'utente (checklist Alpha 1): .gp5 (layout byte per byte), significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.
