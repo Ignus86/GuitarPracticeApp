@@ -21,17 +21,19 @@ App/Sources              App target: composition root only, no logic
 App/Resources            Localizable.xcstrings (Italian, source language "it")
 App/Tests, App/UITests   App unit tests (Swift Testing) and UI tests (XCTest)
 Packages/<Module>/       One Swift package per module, each with README + tests
-Config/                  Single tunable-thresholds file (planned, see DECISIONS)
+Config/                  (planned) single tunable-thresholds file, see DECISIONS
 scripts/ci/              CI helper scripts
-.github/workflows/       ci.yml (Linux + Windows pure modules, macOS app)
+.github/workflows/       ci.yml (Linux + Windows pure modules, macOS app); runs on PRs to main and on main
 .claude/agents/          reviewer.md (read-only reviewer subagent)
-docs/                    PROMPT, STATUS, DECISIONS, SETUP_TESTFLIGHT, ALPHA1_CHECKLIST
+docs/                    PROMPT, STATUS, DECISIONS; (planned) SETUP_TESTFLIGHT, ALPHA1_CHECKLIST
 ```
 
-## Modules and dependency direction (App → ... → TabModel, never the reverse)
+## Modules and dependency direction
+Arrow `A → B` means "A depends on B". Dependencies point only toward base modules, never the reverse.
 Pure (must build/test on Linux + Windows; **no** AVFoundation/Accelerate/UIKit/SwiftUI):
-TabModel → TabImport, Timeline → TabSynth, PitchDSP, Scoring → PracticeCore.
-iOS-only: AudioEngine, Persistence (implements protocol from PracticeCore), TabUI, App.
+- TabModel (no deps) ← TabImport, Timeline ← TabSynth; PitchDSP, Scoring standalone where possible
+- PracticeCore → Timeline, Scoring, PitchDSP (via protocols)
+iOS-only: AudioEngine, Persistence (implements protocol from PracticeCore), TabUI, App (→ everything).
 When adding a pure module: add it to the `matrix.package` lists in `.github/workflows/ci.yml`
 and to `packages:` in `project.yml` if the app uses it.
 
@@ -70,7 +72,8 @@ xcodegen generate && scripts/ci/ios-test.sh
 
 ## Workflow per step
 1. Branch `step/NN-name` from main. Small, descriptive commits.
-2. Push → wait for CI with `gh run watch` → fix until green.
+2. Push and open a PR to main right away (CI runs only on PRs/main) → `gh pr checks --watch` → fix until green.
+   If the macOS job is "not acquired by Runner" (GitHub capacity), re-run it: `gh run rerun <id> --failed`.
 3. Run reviewer subagent (`.claude/agents/reviewer.md`); fix important issues, log the rest in STATUS.
 4. Update `docs/STATUS.md` (+ DECISIONS if needed), commit, merge to main via PR (`gh pr create` / `gh pr merge --squash`) only when green.
 5. If out of budget mid-step: leave code compiling, commit, write the exact stop point in STATUS.

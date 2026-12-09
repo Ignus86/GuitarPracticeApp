@@ -24,12 +24,12 @@ Nessuno.
 Passo 1: verificare la CI del branch `step/01-skeleton` su GitHub Actions (serve `gh auth login`), correggere errori, revisione del reviewer, merge su main.
 
 ## Problemi aperti
-- Nessuno per ora.
+- Manca un AppIcon (Assets.xcassets): non serve per il simulatore, ma è obbligatorio per la build firmabile/TestFlight (passo 10).
+- CI testa solo su simulatore iPad: aggiungere almeno una build o uno smoke test su iPhone (passo 9).
 
 ## Cose che servono dall'utente
-- [ ] Rifare login di GitHub CLI: `gh auth login -h github.com` (il token salvato non è più valido).
 - [ ] (Più avanti) Account sviluppatore Apple per TestFlight: per ora rimandato, si usa solo GitHub Actions.
 
 ## Ambiente locale (Windows)
-- GitHub CLI: installato (2.86.0).
+- GitHub CLI: installato (2.86.0) e autenticato come Ignus86.
 - Swift: 6.4.3 installato e funzionante (test TabModel verdi in locale). Vedi CLAUDE.md per il PATH.

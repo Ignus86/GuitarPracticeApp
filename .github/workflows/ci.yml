@@ -1,13 +1,16 @@
 name: CI
 
+# Feature branches get CI through their PR to main (open the PR as soon as the branch is pushed).
+# Pushing only main + PRs avoids running every job twice for the same commit.
 on:
   push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,14 +21,14 @@ jobs:
   pure-linux:
     name: Linux · ${{ matrix.package }}
     runs-on: ubuntu-latest
-    container: swift:6.4
+    container: swift:6.4.3
     strategy:
       fail-fast: false
       matrix:
         package: [TabModel]
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: Packages/${{ matrix.package }}/.build
           # Hash only sources: hashing inside .build fails in the post-job step.
@@ -45,7 +48,7 @@ jobs:
         package: [TabModel]
     steps:
       - uses: actions/checkout@v5
-      - uses: compnerd/gha-setup-swift@main
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
         with:
           swift-version: swift-6.4.3-release
           swift-build: 6.4.3-RELEASE
@@ -58,25 +61,23 @@ jobs:
     name: iOS app
     runs-on: macos-latest
     timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
       - uses: actions/checkout@v5
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: brew install xcodegen && xcodegen --version
       - name: Generate Xcode project
         run: xcodegen generate
-      - uses: actions/cache@v4
-        with:
-          path: build/DerivedData/SourcePackages
-          key: spm-${{ hashFiles('**/Package.resolved', '**/Package.swift') }}
-          restore-keys: spm-
       - name: Build and test on simulator
         run: scripts/ci/ios-test.sh
       - name: Upload test results
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios-test-results
           path: build/TestResults.xcresult
