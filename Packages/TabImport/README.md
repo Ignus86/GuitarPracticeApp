@@ -9,14 +9,15 @@
 - `TabImportService` — picks the importer by extension, then by content. `TabImportService.standard` has every built-in format.
 - `TabImportError` — `unsupportedFormat`, `unsupportedVersion` (e.g. `.gpx`), `corruptArchive`, `invalidContent`, `noTracks`. The app maps them to localized messages.
 - `GPImporter` — Guitar Pro 7/8 `.gp` (zip with `Content/score.gpif`).
+- `GP5Importer` — Guitar Pro 5 `.gp5` (binary, versions 5.00 and 5.10).
 
 **Internals:** `ZipArchive` (read-only zip, CRC-checked) and `Inflate` (RFC 1951 DEFLATE decoder) written from the specs, so no zlib/system dependency on any platform. `XMLNode` builds a small tree with `XMLParser`.
 
 **Adding a format:** write a type conforming to `TabImporter`, add it to `TabImportService.standard`. Nothing else changes.
 
-**Alpha 1 limits:** grace notes are skipped (they take no rhythmic time in GP); `.gpx` (GP6) not supported yet.
+**Alpha 1 limits:** grace notes are skipped (they take no rhythmic time in GP); `.gpx` (GP6), `.gp3`, `.gp4` not supported yet.
 
-**Tests:** hand-written GPIF XML, zipped in memory by `TestZipWriter`; DEFLATE fixtures from an independent encoder (.NET `DeflateStream`).
+**Tests:** hand-written GPIF XML zipped in memory by `TestZipWriter`; DEFLATE fixtures from an independent encoder (.NET `DeflateStream`); `.gp5` files produced by the test-only `GP5TestWriter`.
 
 ```sh
 cd Packages/TabImport
