@@ -8,8 +8,8 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 |---|-------|-------|
 | 1 | Scheletro repo, CLAUDE.md, XcodeGen, CI (Linux/Windows/macOS), Swift + gh su Windows | ✅ fatto |
 | 2 | TabModel e TabImport (.gp, poi .gp5) | ✅ fatto |
-| 3 | Timeline | 🟡 in corso |
-| 4 | TabSynth, poi PitchDSP | ⚪ da fare |
+| 3 | Timeline | ✅ fatto |
+| 4 | TabSynth, poi PitchDSP | 🟡 in corso |
 | 5 | Scoring + test end-to-end su audio sintetico | ⚪ da fare |
 | 6 | PracticeCore | ⚪ da fare |
 | 7 | AudioEngine (sessione, ToneX AUv3, metronomo, guida, latenza, diagnostica) | ⚪ da fare |
@@ -18,10 +18,10 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 | 10 | Workflow TestFlight, SETUP_TESTFLIGHT.md, ALPHA1_CHECKLIST.md | ⚪ da fare |
 
 ## Ultimo passo completato
-Passo 2 (PR #2): TabModel completo e TabImport (.gp GP7/8, .gp5 5.00/5.10), zip/inflate in Swift puro, validazione di ogni valore, test di fuzzing; 85 test verdi su Linux, Windows e iOS. Revisione fatta, problemi critici e importanti corretti.
+Passo 3 (PR #3): Timeline — note attese in secondi con ritornelli e finali alternativi, mappa dei tempi, velocità, triplet feel, legature, attacchi legato, bending, click del metronomo. 55 test; revisione fatta, problemi importanti corretti. (Passo 2, PR #2: TabModel e TabImport .gp/.gp5.)
 
 ## Prossimo passo
-Passo 3: branch `step/03-timeline`. Modulo Timeline: da Song + traccia scelta + intervallo di battute + fattore di velocità a una sequenza di note attese con tempo assoluto in secondi (ritornelli, finali alternativi, cambi di tempo, legature, triplet feel), con altezza MIDI e flag per le note da saltare (accordi, dead, ghost, armonici).
+Passo 4: branch `step/04-synth-dsp`. TabSynth (Karplus-Strong da una Timeline: bending, slide, vibrato, palm mute; errori iniettabili per i test: anticipo/ritardo, note sbagliate, saltate o in più, scordatura ±20 cent, rumore), poi PitchDSP (YIN o MPM per l'altezza, spectral flux per gli attacchi, FFT in Swift puro dietro un protocollo).
 
 ## Problemi aperti
 - Da verificare con file reali dell'utente (checklist Alpha 1): .gp5 (layout byte per byte), significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.
