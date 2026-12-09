@@ -197,3 +197,25 @@ struct RobustnessTests {
         #expect(d.dots == Duration.maxDots)
     }
 }
+
+struct FractionOverflowTests {
+    @Test func hugeDenominatorsDoNotTrap() {
+        // Many prime tuplets in one bar: denominators explode.
+        var sum = Fraction.zero
+        for p in [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31] {
+            sum += Duration(.oneTwentyEighth, tuplet: Tuplet(notes: p, inTimeOf: p - 1)).wholeNotes
+        }
+        #expect(sum.doubleValue > 0 && sum.doubleValue < 1)
+        let big = Fraction(Int.max / 2, 3)
+        #expect((big + big).doubleValue > 0)
+        #expect((big * big).doubleValue > 0)
+        #expect(Fraction(1, Int.max / 2) < Fraction(1, Int.max / 3))
+    }
+
+    @Test func exactWhenPossible() {
+        #expect(Fraction(1, 3) * Fraction(3, 7) == Fraction(1, 7))
+        #expect(Fraction(5, 6) - Fraction(1, 3) == Fraction(1, 2))
+        #expect(Fraction(3, 4) / Fraction(3, 8) == Fraction(2))
+        #expect(Fraction.approximating(0.5) == Fraction(1, 2))
+    }
+}

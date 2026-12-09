@@ -4,15 +4,15 @@ import TabModel
 
 // MARK: - Helpers
 
-private func q(_ string: Int, _ fret: Int, _ t: Techniques = Techniques()) -> Beat {
+func q(_ string: Int, _ fret: Int, _ t: Techniques = Techniques()) -> Beat {
     Beat(duration: Duration(.quarter), notes: [Note(string: string, fret: fret, techniques: t)])
 }
 
-private func beat(_ value: NoteValue, _ notes: [Note] = [], dots: Int = 0) -> Beat {
+func beat(_ value: NoteValue, _ notes: [Note] = [], dots: Int = 0) -> Beat {
     Beat(duration: Duration(value, dots: dots), notes: notes)
 }
 
-private func song(_ bars: [[Beat]], masterBars: [MasterBar]? = nil, tempo: [TempoChange] = [TempoChange(barIndex: 0, bpm: 120)],
+func song(_ bars: [[Beat]], masterBars: [MasterBar]? = nil, tempo: [TempoChange] = [TempoChange(barIndex: 0, bpm: 120)],
                   capo: Int = 0, voice2: [[Beat]]? = nil) -> Song {
     let trackBars = bars.enumerated().map { i, beats in
         var voices = [Voice(beats: beats)]
@@ -26,13 +26,13 @@ private func song(_ bars: [[Beat]], masterBars: [MasterBar]? = nil, tempo: [Temp
     )
 }
 
-private let fourQuarters = [q(1, 0), q(1, 1), q(1, 2), q(1, 3)]
+let fourQuarters = [q(1, 0), q(1, 1), q(1, 2), q(1, 3)]
 
-private func build(_ s: Song, _ range: ClosedRange<Int>? = nil, speed: Double = 1) throws -> Timeline {
+func build(_ s: Song, _ range: ClosedRange<Int>? = nil, speed: Double = 1) throws -> Timeline {
     try TimelineBuilder().build(song: s, trackIndex: 0, bars: range ?? 0...(s.masterBars.count - 1), speed: speed)
 }
 
-private func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
 
 // MARK: - Timing
 
@@ -129,7 +129,7 @@ struct TripletFeelTests {
 
     @Test func warpKeepsPairBoundaries() {
         for x in stride(from: 0, through: 16, by: 1).map({ Fraction($0, 16) }) {
-            let w = BarClock.warp(x, feel: .eighth)
+            let w = Swing.warp(x, feel: .eighth)
             if x.denominator <= 4 { #expect(w == x) }
             #expect(w >= .zero && w <= Fraction(1))
         }
@@ -210,9 +210,12 @@ struct NoteTests {
         let tie = Techniques(isTieDestination: true)
         let s = song([[q(1, 0), q(1, 5), q(1, 5, tie), q(1, 7)], [q(1, 7, tie), beat(.half, dots: 1)]])
         let t = try build(s)
-        #expect(t.notes.map(\.fret) == [0, 5, 7])
+        #expect(t.notes.map(\.fret) == [0, 5, 5, 7, 7])
+        #expect(t.notes.map(\.isTieContinuation) == [false, false, true, false, true])
+        #expect(t.notes[2].tiedFrom == 1 && t.notes[4].tiedFrom == 3)
+        #expect(t.scoredNotes.map(\.fret) == [0, 5, 7])
         #expect(close(t.notes[1].duration, 1.0))
-        #expect(close(t.notes[2].duration, 1.0))        // tied across the bar line
+        #expect(close(t.notes[3].duration, 1.0))        // tied across the bar line
     }
 
     @Test func tieWithoutOriginIsANormalNote() throws {

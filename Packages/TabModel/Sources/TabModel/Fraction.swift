@@ -21,26 +21,58 @@ public struct Fraction: Sendable, Hashable, Comparable, CustomStringConvertible 
     public var doubleValue: Double { Double(numerator) / Double(denominator) }
     public var description: String { denominator == 1 ? "\(numerator)" : "\(numerator)/\(denominator)" }
 
+    // Arithmetic never traps: if an exact result would overflow `Int` (only possible with absurd
+    // tuplet combinations from a corrupt file), it falls back to a close approximation.
+
     public static func + (lhs: Fraction, rhs: Fraction) -> Fraction {
-        Fraction(lhs.numerator * rhs.denominator + rhs.numerator * lhs.denominator, lhs.denominator * rhs.denominator)
+        exact(lhs, rhs, { $0 + $1 }) {
+            let (a, o1) = lhs.numerator.multipliedReportingOverflow(by: rhs.denominator)
+            let (b, o2) = rhs.numerator.multipliedReportingOverflow(by: lhs.denominator)
+            let (n, o3) = a.addingReportingOverflow(b)
+            let (d, o4) = lhs.denominator.multipliedReportingOverflow(by: rhs.denominator)
+            return o1 || o2 || o3 || o4 ? nil : (n, d)
+        }
     }
 
     public static func - (lhs: Fraction, rhs: Fraction) -> Fraction {
-        Fraction(lhs.numerator * rhs.denominator - rhs.numerator * lhs.denominator, lhs.denominator * rhs.denominator)
+        lhs + Fraction(-rhs.numerator, rhs.denominator)
     }
 
     public static func * (lhs: Fraction, rhs: Fraction) -> Fraction {
-        Fraction(lhs.numerator * rhs.numerator, lhs.denominator * rhs.denominator)
+        exact(lhs, rhs, { $0 * $1 }) {
+            // Cross-cancel first to keep numbers small.
+            let g1 = max(gcd(abs(lhs.numerator), rhs.denominator), 1)
+            let g2 = max(gcd(abs(rhs.numerator), lhs.denominator), 1)
+            let (n, o1) = (lhs.numerator / g1).multipliedReportingOverflow(by: rhs.numerator / g2)
+            let (d, o2) = (lhs.denominator / g2).multipliedReportingOverflow(by: rhs.denominator / g1)
+            return o1 || o2 ? nil : (n, d)
+        }
     }
 
     public static func / (lhs: Fraction, rhs: Fraction) -> Fraction {
-        Fraction(lhs.numerator * rhs.denominator, lhs.denominator * rhs.numerator)
+        precondition(rhs.numerator != 0, "Division by zero fraction")
+        return lhs * Fraction(rhs.denominator, rhs.numerator)
     }
 
     public static func += (lhs: inout Fraction, rhs: Fraction) { lhs = lhs + rhs }
 
     public static func < (lhs: Fraction, rhs: Fraction) -> Bool {
-        lhs.numerator * rhs.denominator < rhs.numerator * lhs.denominator
+        let (a, o1) = lhs.numerator.multipliedReportingOverflow(by: rhs.denominator)
+        let (b, o2) = rhs.numerator.multipliedReportingOverflow(by: lhs.denominator)
+        return o1 || o2 ? lhs.doubleValue < rhs.doubleValue : a < b
+    }
+
+    /// Closest fraction with denominator 2^20 (sub-microsecond at any musical tempo).
+    public static func approximating(_ value: Double) -> Fraction {
+        let scale = 1 << 20
+        let clamped = min(max(value, -Double(1 << 40)), Double(1 << 40))
+        return Fraction(Int((clamped * Double(scale)).rounded()), scale)
+    }
+
+    private static func exact(_ lhs: Fraction, _ rhs: Fraction, _ approx: (Double, Double) -> Double,
+                              _ compute: () -> (Int, Int)?) -> Fraction {
+        if let (n, d) = compute(), d != 0 { return Fraction(n, d) }
+        return approximating(approx(lhs.doubleValue, rhs.doubleValue))
     }
 
     private static func gcd(_ a: Int, _ b: Int) -> Int {
