@@ -24,6 +24,7 @@ Passo 1 (PR #1): scheletro, XcodeGen, CI verde su Linux, Windows e simulatore iP
 Passo 2: branch `step/02-tabmodel-import`. Definire il modello completo in TabModel, poi TabImport con protocollo `TabImporter` e importatore `.gp` (zip + score.gpif), poi `.gp5`. File di prova scritti a mano (XML) e con un piccolo scrittore .gp5 nei test.
 
 ## Problemi aperti
+- Da verificare con file reali dell'utente (checklist Alpha 1): .gp5 (layout byte per byte), significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.
 - Manca un AppIcon (Assets.xcassets): non serve per il simulatore, ma è obbligatorio per la build firmabile/TestFlight (passo 10).
 - CI testa solo su simulatore iPad: aggiungere almeno una build o uno smoke test su iPhone (passo 9).
 

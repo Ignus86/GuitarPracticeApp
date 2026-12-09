@@ -157,6 +157,8 @@ struct Huffman {
     private var counts = [Int](repeating: 0, count: 16)
     private var symbols: [Int]
 
+    /// Over-subscribed or incomplete codes are accepted: decoding stays memory-safe
+    /// (`code - count < first` only returns indices inside `symbols`) and the zip CRC catches bad output.
     init(lengths: [Int]) throws {
         for length in lengths { counts[length] += 1 }
         counts[0] = 0

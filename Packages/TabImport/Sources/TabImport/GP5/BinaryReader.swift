@@ -60,9 +60,20 @@ struct BinaryReader {
         return try byteSizeString(fieldSize - 1)
     }
 
-    /// GP files use the Windows code page; fall back to Latin-1 when the bytes are not valid UTF-8.
+    /// GP files use the Windows code page; decode as Windows-1252 when the bytes are not valid UTF-8.
     private static func decode(_ bytes: ArraySlice<UInt8>) -> String {
         if let utf8 = String(validating: bytes, as: UTF8.self) { return utf8 }
-        return String(String.UnicodeScalarView(bytes.map { Unicode.Scalar($0) }))
+        var scalars = String.UnicodeScalarView()
+        for byte in bytes {
+            let code = (0x80...0x9F).contains(byte) ? cp1252High[Int(byte) - 0x80] : UInt32(byte)
+            scalars.append(Unicode.Scalar(code) ?? "?")
+        }
+        return String(scalars)
     }
+
+    /// Windows-1252 code points for bytes 0x80...0x9F (undefined bytes map to themselves).
+    private static let cp1252High: [UInt32] = [
+        0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
+        0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
+    ]
 }

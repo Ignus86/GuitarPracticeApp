@@ -24,6 +24,7 @@ public struct GP5Importer: TabImporter {
 struct GP5Reader {
     var reader: BinaryReader
     private var is510 = false
+    private var channelPrograms: [Int] = []
 
     init(reader: BinaryReader) {
         self.reader = reader
@@ -58,7 +59,11 @@ struct GP5Reader {
         let tempo = try reader.i32()
         if is510 { try reader.skip(1) }                 // hide tempo
         try reader.skip(1 + 4)                          // key signature, octave
-        try reader.skip(64 * 12)                        // MIDI channels
+        channelPrograms = []                            // MIDI channels: program, then 8 bytes of mixer values
+        for _ in 0..<64 {
+            channelPrograms.append(try reader.i32())
+            try reader.skip(8)
+        }
         try reader.skip(19 * 2 + 4)                     // musical directions, master reverb
 
         let measureCount = try reader.i32()
@@ -76,7 +81,8 @@ struct GP5Reader {
         try reader.skip(is510 ? 1 : 2)
 
         var tempoChanges = [TempoChange(barIndex: 0, bpm: Double(max(tempo, 1)))]
-        var lastFret = tracks.map { [Int](repeating: 0, count: $0.stringCount + 1) }
+        // Last fret per track, per voice, per string: a tied note repeats it.
+        var lastFret = tracks.map { [[Int]](repeating: [Int](repeating: 0, count: $0.stringCount + 1), count: 2) }
         for barIndex in 0..<measureCount {
             for trackIndex in 0..<trackCount {
                 let (bar, tempos) = try measure(track: tracks[trackIndex], barIndex: barIndex, lastFret: &lastFret[trackIndex])
@@ -104,14 +110,15 @@ struct GP5Reader {
     private mutating func measureHeader(index: Int, previous: MasterBar?) throws(TabImportError) -> MasterBar {
         if index > 0 { try reader.skip(1) }
         let flags = try reader.u8()
-        var bar = MasterBar(timeSignature: previous?.timeSignature ?? .fourFour)
-        if flags & 0x01 != 0 { bar.timeSignature.numerator = try reader.i8() }
-        if flags & 0x02 != 0 { bar.timeSignature.denominator = try reader.i8() }
-        guard bar.timeSignature.numerator > 0, bar.timeSignature.denominator > 0 else {
-            throw .invalidContent("time signature in bar \(index + 1)")
+        let inherited = previous?.timeSignature ?? .fourFour
+        let numerator = flags & 0x01 != 0 ? try reader.i8() : inherited.numerator
+        let denominator = flags & 0x02 != 0 ? try reader.i8() : inherited.denominator
+        guard let signature = TimeSignature(validating: numerator, denominator) else {
+            throw .invalidContent("time signature \(numerator)/\(denominator) in bar \(index + 1)")
         }
+        var bar = MasterBar(timeSignature: signature)
         bar.isRepeatStart = flags & 0x04 != 0
-        if flags & 0x08 != 0 { bar.repeatCount = max(try reader.i8(), 2) }
+        if flags & 0x08 != 0 { bar.repeatCount = min(max(try reader.i8(), 2), 99) }
         if flags & 0x20 != 0 {
             let text = try reader.intByteSizeString()
             try reader.skip(4)                          // color
@@ -124,7 +131,11 @@ struct GP5Reader {
         }
         if flags & 0x03 != 0 { try reader.skip(4) }     // beam groups
         if flags & 0x10 == 0 { try reader.skip(1) }     // padding
-        try reader.skip(1)                              // triplet feel
+        bar.tripletFeel = switch try reader.u8() {
+        case 1: .eighth
+        case 2: .sixteenth
+        default: .none
+        }
         return bar
     }
 
@@ -139,8 +150,12 @@ struct GP5Reader {
             let pitch = try reader.i32()
             if i < stringCount { tuning.append(pitch) }
         }
-        try reader.skip(4 + 4 + 4 + 4)                  // port, channel, effect channel, fret count
+        guard tuning.allSatisfy(Track.pitchRange.contains) else { throw .invalidContent("tuning of track \(name)") }
+        try reader.skip(4)                              // port
+        let channel = try reader.i32()                  // 1-based index into the channel table
+        try reader.skip(4 + 4)                          // effect channel, fret count
         let capo = try reader.i32()
+        guard Track.capoRange.contains(capo) else { throw .invalidContent("capo \(capo) on track \(name)") }
         try reader.skip(4)                              // color
         if is510 {
             try reader.skip(49)
@@ -149,12 +164,23 @@ struct GP5Reader {
         } else {
             try reader.skip(44)
         }
-        return Track(name: name, tuning: tuning, capo: max(capo, 0), isPercussion: flags & 0x01 != 0)
+        return Track(name: name, tuning: tuning, capo: capo, instrument: instrument(flags: flags, channel: channel, tuning: tuning))
+    }
+
+    /// Drums from the percussion flag; otherwise the General MIDI program of the track's channel.
+    private func instrument(flags: Int, channel: Int, tuning: [Int]) -> InstrumentKind {
+        if flags & 0x01 != 0 { return .drums }
+        guard channelPrograms.indices.contains(channel - 1) else { return Track.guessInstrument(tuning: tuning) }
+        switch channelPrograms[channel - 1] {
+        case 24...31: return .guitar
+        case 32...39: return .bass
+        default: return .other
+        }
     }
 
     // MARK: - Measures and beats
 
-    private mutating func measure(track: Track, barIndex: Int, lastFret: inout [Int]) throws(TabImportError) -> (Bar, [TempoChange]) {
+    private mutating func measure(track: Track, barIndex: Int, lastFret: inout [[Int]]) throws(TabImportError) -> (Bar, [TempoChange]) {
         var bar = Bar()
         var tempos: [TempoChange] = []
         for voiceIndex in 0..<2 {
@@ -164,7 +190,7 @@ struct GP5Reader {
             var offset = Fraction.zero
             var hasContent = false
             for _ in 0..<beatCount {
-                let (beat, tempo, isEmpty) = try self.beat(track: track, lastFret: &lastFret)
+                let (beat, tempo, isEmpty) = try self.beat(track: track, lastFret: &lastFret[voiceIndex])
                 if let tempo { tempos.append(TempoChange(barIndex: barIndex, offset: offset, bpm: Double(tempo))) }
                 if !isEmpty { hasContent = true }
                 voice.beats.append(beat)
@@ -266,10 +292,7 @@ struct GP5Reader {
         if flags & 0x20 != 0 { type = try reader.u8() }
         if flags & 0x10 != 0 { try reader.skip(1) }     // dynamics
         var fret = 0
-        if flags & 0x20 != 0 {
-            let raw = try reader.i8()
-            fret = (0..<100).contains(raw) ? raw : 0
-        }
+        if flags & 0x20 != 0 { fret = try reader.i8() }
         if flags & 0x80 != 0 { try reader.skip(2) }     // fingering
         if flags & 0x01 != 0 { try reader.skip(8) }     // duration percent
         try reader.skip(1)                              // flags2
@@ -284,6 +307,7 @@ struct GP5Reader {
         default:
             break
         }
+        guard Track.fretRange.contains(fret) else { throw .invalidContent("fret \(fret) out of range") }
         lastFret[string] = fret
         return Note(string: string, fret: fret, techniques: t)
     }
@@ -341,6 +365,8 @@ struct GP5Reader {
             var pendingOrigin = Set<Int>()
             for b in track.bars.indices where v < track.bars[b].voices.count {
                 for beatIndex in track.bars[b].voices[v].beats.indices {
+                    // A rest interrupts any pending hammer-on/pull-off.
+                    if track.bars[b].voices[v].beats[beatIndex].isRest { pendingOrigin.removeAll() }
                     for n in track.bars[b].voices[v].beats[beatIndex].notes.indices {
                         let string = track.bars[b].voices[v].beats[beatIndex].notes[n].string
                         if pendingOrigin.remove(string) != nil {

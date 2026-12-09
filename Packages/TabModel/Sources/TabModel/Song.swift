@@ -31,25 +31,62 @@ public struct Song: Sendable, Hashable, Codable {
         self.tracks = tracks
     }
 
-    /// Initial tempo in quarter notes per minute (120 if the file defines none).
+    /// Tempo used before any tempo change.
+    public static let defaultTempo: Double = 120
+
+    /// Tempo at the very start (bar 0, offset 0), in quarter notes per minute; `defaultTempo` if none.
     public var initialTempo: Double {
-        tempoChanges.first?.bpm ?? 120
+        tempoChanges.first { $0.barIndex == 0 && $0.offset == .zero }?.bpm ?? Song.defaultTempo
     }
 
-    /// Index of the track proposed by default: the first non-percussion string track with notes.
+    /// Track proposed by default: the first guitar track with notes, then any guitar,
+    /// then any non-drum track with notes, then any non-drum track.
     public var defaultTrackIndex: Int? {
-        tracks.firstIndex { !$0.isPercussion && $0.hasNotes }
+        tracks.firstIndex { $0.instrument == .guitar && $0.hasNotes }
+            ?? tracks.firstIndex { $0.instrument == .guitar }
+            ?? tracks.firstIndex { !$0.isPercussion && $0.hasNotes }
             ?? tracks.firstIndex { !$0.isPercussion }
     }
 }
 
-public struct TimeSignature: Sendable, Hashable, Codable {
-    public var numerator: Int
-    public var denominator: Int
+/// Swing / shuffle feel applied to straight-written notes.
+public enum TripletFeel: String, Sendable, Hashable, Codable {
+    case none
+    /// Pairs of eighths played as triplet quarter + eighth.
+    case eighth
+    /// Pairs of sixteenths played as triplet eighth + sixteenth.
+    case sixteenth
+}
 
-    public init(_ numerator: Int, _ denominator: Int) {
+public struct TimeSignature: Sendable, Hashable, Codable {
+    public let numerator: Int
+    public let denominator: Int
+
+    public static let validNumerators = 1...32
+    public static let validDenominators: Set<Int> = [1, 2, 4, 8, 16, 32, 64]
+
+    /// Nil when outside the valid ranges (importers use this for file data).
+    public init?(validating numerator: Int, _ denominator: Int) {
+        guard TimeSignature.validNumerators.contains(numerator), TimeSignature.validDenominators.contains(denominator) else { return nil }
         self.numerator = numerator
         self.denominator = denominator
+    }
+
+    public init(_ numerator: Int, _ denominator: Int) {
+        precondition(TimeSignature.validNumerators.contains(numerator) && TimeSignature.validDenominators.contains(denominator),
+                     "Time signature out of range")
+        self.numerator = numerator
+        self.denominator = denominator
+    }
+
+    private enum CodingKeys: String, CodingKey { case numerator, denominator }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let value = TimeSignature(validating: try c.decode(Int.self, forKey: .numerator), try c.decode(Int.self, forKey: .denominator)) else {
+            throw DecodingError.dataCorruptedError(forKey: .numerator, in: c, debugDescription: "time signature out of range")
+        }
+        self = value
     }
 
     public static let fourFour = TimeSignature(4, 4)
@@ -68,19 +105,22 @@ public struct MasterBar: Sendable, Hashable, Codable {
     /// Alternate endings this bar belongs to, 1-based (e.g. [1] = "1.", [2, 3] = "2.3."). Empty = always played.
     public var alternateEndings: [Int]
     public var marker: String?
+    public var tripletFeel: TripletFeel
 
     public init(
         timeSignature: TimeSignature = .fourFour,
         isRepeatStart: Bool = false,
         repeatCount: Int = 0,
         alternateEndings: [Int] = [],
-        marker: String? = nil
+        marker: String? = nil,
+        tripletFeel: TripletFeel = .none
     ) {
         self.timeSignature = timeSignature
         self.isRepeatStart = isRepeatStart
         self.repeatCount = repeatCount
         self.alternateEndings = alternateEndings
         self.marker = marker
+        self.tripletFeel = tripletFeel
     }
 
     public var isRepeatEnd: Bool { repeatCount > 0 }

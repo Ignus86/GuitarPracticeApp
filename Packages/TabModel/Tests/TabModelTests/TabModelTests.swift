@@ -74,7 +74,7 @@ struct TrackTests {
 struct SongTests {
     private func track(_ name: String, percussion: Bool = false, notes: Bool) -> Track {
         let beat = Beat(duration: Duration(.whole), notes: notes ? [Note(string: 1, fret: 0)] : [])
-        return Track(name: name, isPercussion: percussion, bars: [Bar(voices: [Voice(beats: [beat])])])
+        return Track(name: name, instrument: percussion ? .drums : .guitar, bars: [Bar(voices: [Voice(beats: [beat])])])
     }
 
     @Test func defaultTrackSkipsDrumsAndEmptyTracks() {
@@ -115,5 +115,85 @@ struct BendTests {
         #expect(bend.originCents == 0)
         #expect(bend.destinationCents == 0)
         #expect(bend.maxCents == 200)
+    }
+}
+
+struct InstrumentTests {
+    @Test func defaultTrackPrefersGuitarOverEarlierBass() {
+        let note = Beat(duration: Duration(.whole), notes: [Note(string: 1, fret: 0)])
+        let bars = [Bar(voices: [Voice(beats: [note])])]
+        let song = Song(tracks: [
+            Track(name: "Bass", tuning: [43, 38, 33, 28], instrument: .bass, bars: bars),
+            Track(name: "Keys", instrument: .other, bars: bars),
+            Track(name: "Gtr", instrument: .guitar, bars: bars),
+        ])
+        #expect(song.defaultTrackIndex == 2)
+    }
+
+    @Test func guessesInstrumentFromTuning() {
+        #expect(Track.guessInstrument(tuning: Track.standardTuning) == .guitar)
+        #expect(Track.guessInstrument(tuning: [43, 38, 33, 28]) == .bass)
+        #expect(Track.guessInstrument(tuning: [64, 59, 55, 50, 45, 40, 35]) == .guitar)
+        #expect(Track.guessInstrument(tuning: []) == .other)
+    }
+
+    @Test func midiPitchRejectsOutOfRangeFret() {
+        #expect(Track().midiPitch(string: 1, fret: -1) == nil)
+        #expect(Track().midiPitch(string: 1, fret: Int.max) == nil)
+    }
+}
+
+struct RobustnessTests {
+    @Test func initialTempoIgnoresChangesAfterStart() {
+        #expect(Song(tempoChanges: [TempoChange(barIndex: 4, bpm: 90)]).initialTempo == Song.defaultTempo)
+    }
+
+    @Test func dotsAreClamped() {
+        #expect(Duration(.quarter, dots: 1_000_000).dots == Duration.maxDots)
+        #expect(Duration(.quarter, dots: -3).dots == 0)
+        var d = Duration(.quarter)
+        d.dots = 99
+        #expect(d.dots == Duration.maxDots)
+    }
+
+    @Test func validatingInitializersRejectBadValues() {
+        #expect(Tuplet(validating: 0, inTimeOf: 2) == nil)
+        #expect(Tuplet(validating: 3, inTimeOf: 1_000) == nil)
+        #expect(Tuplet(validating: 3, inTimeOf: 2) == .triplet)
+        #expect(TimeSignature(validating: 4, 3) == nil)
+        #expect(TimeSignature(validating: 0, 4) == nil)
+        #expect(TimeSignature(validating: 7, 8) == TimeSignature(7, 8))
+    }
+
+    @Test(arguments: [
+        #"{"numerator":1,"denominator":0}"#,
+        #"{"numerator":1,"denominator":9999999999999999}"#,
+    ])
+    func corruptFractionFailsToDecode(json: String) {
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Fraction.self, from: Data(json.utf8)) }
+    }
+
+    @Test func fractionDecodingReducesTerms() throws {
+        let decoded = try JSONDecoder().decode(Fraction.self, from: Data(#"{"numerator":2,"denominator":4}"#.utf8))
+        #expect(decoded == Fraction(1, 2))
+    }
+
+    @Test(arguments: [
+        #"{"value":4,"dots":0,"tuplet":{"notes":0,"inTimeOf":2}}"#,
+        #"{"value":3,"dots":0,"tuplet":{"notes":1,"inTimeOf":1}}"#,
+    ])
+    func corruptDurationFailsToDecode(json: String) {
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(Duration.self, from: Data(json.utf8)) }
+    }
+
+    @Test func corruptTimeSignatureFailsToDecode() {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(TimeSignature.self, from: Data(#"{"numerator":4,"denominator":0}"#.utf8))
+        }
+    }
+
+    @Test func excessiveDotsAreClampedOnDecode() throws {
+        let d = try JSONDecoder().decode(Duration.self, from: Data(#"{"value":4,"dots":500,"tuplet":{"notes":1,"inTimeOf":1}}"#.utf8))
+        #expect(d.dots == Duration.maxDots)
     }
 }

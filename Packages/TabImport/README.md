@@ -15,7 +15,9 @@
 
 **Adding a format:** write a type conforming to `TabImporter`, add it to `TabImportService.standard`. Nothing else changes.
 
-**Alpha 1 limits:** grace notes are skipped (they take no rhythmic time in GP); `.gpx` (GP6), `.gp3`, `.gp4` not supported yet.
+**Alpha 1 limits:** grace notes are skipped (they take no rhythmic time in GP); `.gpx` (GP6), `.gp3`, `.gp4` not supported yet. Not modelled: musical directions (Segno, Coda, D.S., D.C., Fine), so songs using them play in written order; gradual tempo changes (accelerando) become a jump at their start. Tracks without tablature (keys, vocals, drums) keep rhythm only and never make an import fail.
+
+**Robustness:** every number from a file is range-checked; fuzz tests truncate and corrupt fixtures byte by byte.
 
 **Tests:** hand-written GPIF XML zipped in memory by `TestZipWriter`; DEFLATE fixtures from an independent encoder (.NET `DeflateStream`); `.gp5` files produced by the test-only `GP5TestWriter`.
 

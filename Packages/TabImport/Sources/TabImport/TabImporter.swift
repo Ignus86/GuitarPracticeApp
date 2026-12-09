@@ -33,8 +33,11 @@ public struct TabImportService: Sendable {
         self.importers = importers
     }
 
-    /// All formats supported by this module.
-    public static let standard = TabImportService(importers: [GPImporter(), GP5Importer()])
+    /// A new service with every format supported by this module (a factory, not a shared instance:
+    /// the app builds it once and injects it).
+    public static var standard: TabImportService {
+        TabImportService(importers: [GPImporter(), GP5Importer()])
+    }
 
     public var supportedExtensions: Set<String> {
         importers.reduce(into: Set<String>()) { $0.formUnion($1.fileExtensions) }

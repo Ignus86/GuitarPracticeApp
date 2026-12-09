@@ -44,6 +44,7 @@ struct GP5TestWriter {
         var alternativeMask: Int?
         var marker: String?
         var keySignature = false
+        var tripletFeel = 0
     }
 
     struct TrackSpec {
@@ -51,6 +52,7 @@ struct GP5TestWriter {
         var tuning: [Int] = [64, 59, 55, 50, 45, 40]
         var capo = 0
         var percussion = false
+        var program = 30               // General MIDI program of the track channel
     }
 
     var version: Version
@@ -103,7 +105,7 @@ struct GP5TestWriter {
         intByteSizeString("Moderate"); i32(tempo)
         if is510 { u8(0) }
         u8(0); i32(0)                                                // key, octave
-        for _ in 0..<64 { i32(25); zeros(6); zeros(2) }             // channels
+        for i in 0..<64 { i32(i < tracks.count ? tracks[i].program : 25); zeros(8) } // channels
         for _ in 0..<19 { i16(-1) }; i32(0)                          // directions, reverb
         i32(headers.count); i32(tracks.count)
         for (i, h) in headers.enumerated() { writeHeader(h, index: i) }
@@ -140,7 +142,7 @@ struct GP5TestWriter {
         if let a = h.alternativeMask { u8(a) }
         if flags & 0x03 != 0 { zeros(4) }
         if flags & 0x10 == 0 { u8(0) }
-        u8(0)                                                        // triplet feel
+        u8(h.tripletFeel)
     }
 
     private mutating func writeTrack(_ t: TrackSpec, index: Int) {
@@ -149,7 +151,7 @@ struct GP5TestWriter {
         byteSizeString(t.name, 40)
         i32(t.tuning.count)
         for i in 0..<7 { i32(i < t.tuning.count ? t.tuning[i] : 0) }
-        i32(1); i32(1); i32(2); i32(24); i32(t.capo)
+        i32(1); i32(index + 1); i32(64); i32(24); i32(t.capo)
         zeros(4)                                                     // color
         if is510 {
             zeros(49); intByteSizeString(""); intByteSizeString("")

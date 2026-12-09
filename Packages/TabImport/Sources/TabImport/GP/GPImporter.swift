@@ -34,6 +34,9 @@ public struct GPImporter: TabImporter {
 
 /// Maps the GPIF XML tree onto TabModel. GPIF stores every object once in flat lists
 /// (Bars, Voices, Beats, Notes, Rhythms) referenced by id.
+///
+/// Every number read from the file is validated before use: a malformed file must produce
+/// a `TabImportError`, never a crash.
 struct GPIFReader {
     let root: XMLNode
 
@@ -64,20 +67,26 @@ struct GPIFReader {
     func song() throws(TabImportError) -> Song {
         let masterBarNodes = root["MasterBars"]?.children("MasterBar") ?? []
         guard !masterBarNodes.isEmpty else { throw .invalidContent("no master bars") }
-        let masterBars = try masterBarNodes.map { node throws(TabImportError) in try masterBar(node) }
+        guard masterBarNodes.count <= 10_000 else { throw .invalidContent("too many bars") }
+        var masterBars: [MasterBar] = []
+        for node in masterBarNodes {
+            masterBars.append(try masterBar(node, previous: masterBars.last))
+        }
 
         // Each track may have several staves; MasterBar/Bars lists one bar per staff, in track order.
         let trackNodes = root["Tracks"]?.children("Track") ?? []
         var tracks: [Track] = []
         var staffOffset = 0
         for trackNode in trackNodes {
-            var track = trackHeader(trackNode)
-            for (barIndex, masterBarNode) in masterBarNodes.enumerated() {
-                let barIDs = masterBarNode["Bars"]?.intList ?? []
-                guard staffOffset < barIDs.count else {
-                    throw .invalidContent("master bar \(barIndex + 1) has no bar for track \(track.name)")
-                }
-                track.bars.append(try bar(id: barIDs[staffOffset], stringCount: track.stringCount))
+            let (header, hasTablature) = try trackHeader(trackNode)
+            var track = header
+            let barIDs = masterBarNodes.map { $0["Bars"]?.intList ?? [] }
+            if hasTablature {
+                track.bars = try trackBars(barIDs: barIDs, staff: staffOffset, stringCount: track.stringCount, name: track.name)
+            } else {
+                // Not practised (drums, keys, vocals): keep rhythm only, never fail the song because of it.
+                track.bars = (try? trackBars(barIDs: barIDs, staff: staffOffset, stringCount: nil, name: track.name))
+                    ?? Array(repeating: Bar(), count: masterBars.count)
             }
             staffOffset += max(trackNode["Staves"]?.children("Staff").count ?? 1, 1)
             tracks.append(track)
@@ -93,24 +102,52 @@ struct GPIFReader {
         )
     }
 
+    /// `stringCount == nil` reads rhythm only (notes dropped), for tracks without tablature.
+    private func trackBars(barIDs: [[Int]], staff: Int, stringCount: Int?, name: String) throws(TabImportError) -> [Bar] {
+        var result: [Bar] = []
+        for (barIndex, ids) in barIDs.enumerated() {
+            guard staff < ids.count else {
+                throw .invalidContent("master bar \(barIndex + 1) has no bar for track \(name)")
+            }
+            guard let barNode = bars[ids[staff]] else { throw .invalidContent("missing bar \(ids[staff])") }
+            // Simile marks: the bar repeats the previous one (or the one two bars back).
+            let mark = barNode["SimileMark"]?.trimmedText ?? ""
+            let back = mark == "Simple" ? 1 : (mark == "FirstOfDouble" || mark == "SecondOfDouble") ? 2 : 0
+            if back > 0, barIndex >= back {
+                result.append(result[barIndex - back])
+            } else {
+                result.append(try bar(barNode, stringCount: stringCount))
+            }
+        }
+        return result
+    }
+
     // MARK: - Structure
 
-    private func masterBar(_ node: XMLNode) throws(TabImportError) -> MasterBar {
-        var result = MasterBar()
+    private func masterBar(_ node: XMLNode, previous: MasterBar?) throws(TabImportError) -> MasterBar {
+        var result = MasterBar(timeSignature: previous?.timeSignature ?? .fourFour)
         if let time = node["Time"]?.trimmedText {
             let parts = time.split(separator: "/").compactMap { Int($0) }
-            guard parts.count == 2, parts[0] > 0, parts[1] > 0 else { throw .invalidContent("time signature \(time)") }
-            result.timeSignature = TimeSignature(parts[0], parts[1])
+            guard parts.count == 2, let signature = TimeSignature(validating: parts[0], parts[1]) else {
+                throw .invalidContent("time signature \(time)")
+            }
+            result.timeSignature = signature
         }
         if let repeatNode = node["Repeat"] {
             result.isRepeatStart = repeatNode.attributes["start"] == "true"
             if repeatNode.attributes["end"] == "true" {
-                result.repeatCount = max(Int(repeatNode.attributes["count"] ?? "") ?? 2, 2)
+                let count = repeatNode.attributes["count"].flatMap { Int($0) } ?? 2
+                result.repeatCount = min(max(count, 2), 99)
             }
         }
-        result.alternateEndings = node["AlternateEndings"]?.intList ?? []
+        result.alternateEndings = (node["AlternateEndings"]?.intList ?? []).filter { (1...8).contains($0) }
         let marker = node["Section", "Text"]?.trimmedText ?? ""
         result.marker = marker.isEmpty ? nil : marker
+        result.tripletFeel = switch node["TripletFeel"]?.trimmedText {
+        case "Triplet8th": .eighth
+        case "Triplet16th": .sixteenth
+        default: .none
+        }
         return result
     }
 
@@ -118,12 +155,13 @@ struct GPIFReader {
         let automations = root["MasterTrack", "Automations"]?.children("Automation") ?? []
         let changes = automations.compactMap { node -> TempoChange? in
             guard node["Type"]?.trimmedText == "Tempo",
-                  let barIndex = node["Bar"]?.intValue, barIndex >= 0, barIndex < masterBars.count
+                  let barIndex = node["Bar"]?.intValue, masterBars.indices.contains(barIndex)
             else { return nil }
             let values = (node["Value"]?.trimmedText ?? "").split(separator: " ").compactMap { Double($0) }
-            guard let bpm = values.first, bpm > 0 else { return nil }
+            guard let bpm = values.first, bpm.isFinite, (1...1000).contains(bpm) else { return nil }
             // Second value = beat unit of the tempo marking; normalize to quarter notes.
-            let unitFactor: Double = switch values.count > 1 ? Int(values[1]) : 2 {
+            let unit = values.count > 1 && values[1].isFinite ? values[1] : 2
+            let unitFactor: Double = switch unit {
             case 1: 0.5   // eighth
             case 3: 1.5   // dotted quarter
             case 4: 2     // half
@@ -131,28 +169,44 @@ struct GPIFReader {
             default: 1    // quarter
             }
             // Position is a ratio (0...1) of the bar length.
-            let ratio = min(max(node["Position"]?.doubleValue ?? 0, 0), 1)
+            let rawRatio = node["Position"]?.doubleValue ?? 0
+            let ratio = rawRatio.isFinite ? min(max(rawRatio, 0), 1) : 0
             let offset = Fraction(Int((ratio * 960).rounded()), 960) * masterBars[barIndex].timeSignature.barLength
             return TempoChange(barIndex: barIndex, offset: offset, bpm: bpm * unitFactor)
         }
         return changes.sorted { ($0.barIndex, $0.offset) < ($1.barIndex, $1.offset) }
     }
 
-    private func trackHeader(_ node: XMLNode) -> Track {
+    /// Returns the track without bars, and whether it has a playable tablature.
+    private func trackHeader(_ node: XMLNode) throws(TabImportError) -> (Track, Bool) {
+        let name = node["Name"]?.trimmedText ?? ""
         let pitches = node.property("Tuning")?["Pitches"]?.intList ?? []
-        let instrumentType = node["InstrumentSet", "Type"]?.trimmedText.lowercased() ?? ""
-        let isPercussion = instrumentType.contains("drum") || instrumentType.contains("percussion")
-        return Track(
-            name: node["Name"]?.trimmedText ?? "",
-            // GPIF lists pitches from the lowest string; TabModel index 0 is the highest.
-            tuning: pitches.isEmpty ? Track.standardTuning : pitches.reversed(),
-            capo: node.property("CapoFret")?["Fret"]?.intValue ?? 0,
-            isPercussion: isPercussion
-        )
+        guard pitches.count <= Track.maxStrings, pitches.allSatisfy(Track.pitchRange.contains) else {
+            throw .invalidContent("tuning of track \(name)")
+        }
+        let capo = node.property("CapoFret")?["Fret"]?.intValue ?? 0
+        guard Track.capoRange.contains(capo) else { throw .invalidContent("capo \(capo) on track \(name)") }
+
+        let type = node["InstrumentSet", "Type"]?.trimmedText.lowercased() ?? ""
+        let tuning = pitches.isEmpty ? Track.standardTuning : Array(pitches.reversed())
+        let instrument: InstrumentKind
+        if type.contains("drum") || type.contains("percussion") {
+            instrument = .drums
+        } else if type.contains("bass") {
+            instrument = .bass
+        } else if type.contains("guitar") {
+            instrument = .guitar
+        } else if type.isEmpty {
+            instrument = pitches.isEmpty ? .other : Track.guessInstrument(tuning: tuning)
+        } else {
+            instrument = .other
+        }
+        let hasTablature = !pitches.isEmpty && instrument != .drums
+        // GPIF lists pitches from the lowest string; TabModel index 0 is the highest.
+        return (Track(name: name, tuning: tuning, capo: capo, instrument: instrument), hasTablature)
     }
 
-    private func bar(id: Int, stringCount: Int) throws(TabImportError) -> Bar {
-        guard let barNode = bars[id] else { throw .invalidContent("missing bar \(id)") }
+    private func bar(_ barNode: XMLNode, stringCount: Int?) throws(TabImportError) -> Bar {
         let voiceIDs = (barNode["Voices"]?.intList ?? []).filter { $0 >= 0 }
         var result = Bar()
         for voiceID in voiceIDs {
@@ -169,13 +223,16 @@ struct GPIFReader {
         return result
     }
 
-    private func beat(_ node: XMLNode, stringCount: Int) throws(TabImportError) -> Beat {
+    private func beat(_ node: XMLNode, stringCount: Int?) throws(TabImportError) -> Beat {
         guard let rhythmID = node["Rhythm"]?.attributes["ref"].flatMap({ Int($0) }),
               let rhythmNode = rhythms[rhythmID]
         else { throw .invalidContent("beat without rhythm") }
-        let noteList = try (node["Notes"]?.intList ?? []).map { id throws(TabImportError) in
-            guard let noteNode = notes[id] else { throw .invalidContent("missing note \(id)") }
-            return try note(noteNode, stringCount: stringCount)
+        var noteList: [Note] = []
+        if let stringCount {
+            for id in node["Notes"]?.intList ?? [] {
+                guard let noteNode = notes[id] else { throw .invalidContent("missing note \(id)") }
+                noteList.append(try note(noteNode, stringCount: stringCount))
+            }
         }
         return Beat(duration: try duration(rhythmNode), notes: noteList)
     }
@@ -188,12 +245,14 @@ struct GPIFReader {
         let valueName = node["NoteValue"]?.trimmedText ?? ""
         guard let value = names[valueName] else { throw .invalidContent("note value \(valueName)") }
         let dots = node["AugmentationDot"]?.attributes["count"].flatMap { Int($0) } ?? 0
+        guard (0...Duration.maxDots).contains(dots) else { throw .invalidContent("\(dots) dots") }
         var tuplet = Tuplet.none
-        if let tupletNode = node["PrimaryTuplet"],
-           let num = tupletNode.attributes["num"].flatMap({ Int($0) }),
-           let den = tupletNode.attributes["den"].flatMap({ Int($0) }),
-           num > 0, den > 0 {
-            tuplet = Tuplet(notes: num, inTimeOf: den)
+        if let tupletNode = node["PrimaryTuplet"] {
+            guard let num = tupletNode.attributes["num"].flatMap({ Int($0) }),
+                  let den = tupletNode.attributes["den"].flatMap({ Int($0) }),
+                  let valid = Tuplet(validating: num, inTimeOf: den)
+            else { throw .invalidContent("tuplet") }
+            tuplet = valid
         }
         return Duration(value, dots: dots, tuplet: tuplet)
     }
@@ -204,9 +263,10 @@ struct GPIFReader {
         guard let gpString = node.property("String")?["String"]?.intValue,
               let fret = node.property("Fret")?["Fret"]?.intValue
         else { throw .invalidContent("note without string or fret") }
-        // GPIF string 0 = lowest string; TabModel string 1 = highest.
+        // GPIF string 0 = lowest string; TabModel string 1 = highest. Check before subtracting.
+        guard (0..<stringCount).contains(gpString) else { throw .invalidContent("string \(gpString) out of range") }
+        guard Track.fretRange.contains(fret) else { throw .invalidContent("fret \(fret) out of range") }
         let string = stringCount - gpString
-        guard string >= 1, string <= stringCount else { throw .invalidContent("string \(gpString) out of range") }
 
         var t = Techniques()
         t.isTieDestination = node["Tie"]?.attributes["destination"] == "true"
@@ -240,19 +300,25 @@ struct GPIFReader {
     }
 
     /// GPIF bend values: 100 = one whole tone (200 cents); offsets are percent of the note duration.
+    /// Non-finite or absurd values are clamped, never converted blindly.
     private func bend(_ node: XMLNode) -> Bend? {
         guard node.property("Bended")?["Enable"] != nil else { return nil }
-        func value(_ name: String) -> Double? { node.property(name)?["Float"]?.doubleValue }
-        func cents(_ v: Double) -> Int { Int((v * 2).rounded()) }
+        func value(_ name: String) -> Double? {
+            guard let v = node.property(name)?["Float"]?.doubleValue, v.isFinite else { return nil }
+            return v
+        }
+        func cents(_ v: Double) -> Int { Int((min(max(v, -1200), 1200) * 2).rounded()) }
+        func position(_ v: Double) -> Double { min(max(v, 0), 100) / 100 }
 
-        var points = [Bend.Point(position: (value("BendOriginOffset") ?? 0) / 100, cents: cents(value("BendOriginValue") ?? 0))]
+        var points = [Bend.Point(position: position(value("BendOriginOffset") ?? 0), cents: cents(value("BendOriginValue") ?? 0))]
         if let middle = value("BendMiddleValue") {
-            points.append(.init(position: (value("BendMiddleOffset1") ?? 50) / 100, cents: cents(middle)))
-            if let second = value("BendMiddleOffset2"), second != value("BendMiddleOffset1") {
-                points.append(.init(position: second / 100, cents: cents(middle)))
+            let first = value("BendMiddleOffset1") ?? 50
+            points.append(.init(position: position(first), cents: cents(middle)))
+            if let second = value("BendMiddleOffset2"), second != first {
+                points.append(.init(position: position(second), cents: cents(middle)))
             }
         }
-        points.append(.init(position: (value("BendDestinationOffset") ?? 100) / 100, cents: cents(value("BendDestinationValue") ?? 0)))
+        points.append(.init(position: position(value("BendDestinationOffset") ?? 100), cents: cents(value("BendDestinationValue") ?? 0)))
         return Bend(points: points)
     }
 }
