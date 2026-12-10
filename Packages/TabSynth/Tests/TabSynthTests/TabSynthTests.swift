@@ -189,7 +189,7 @@ struct PerformanceTests {
         #expect(abs(notes[0].pitch - 63.8) < 1e-9)
         #expect(abs(notes[1].pitch - 66.8) < 1e-9)
         #expect(notes[2].time == 1.7 && notes[2].pitch == 70)
-        #expect(abs(notes[1].duration - 0.65) < 1e-9)     // 0.5 s + 0.15 s overlap
+        #expect(notes[1].duration == 0.5 && notes[1].ringExtra == 0.15)   // written length kept, overlap rings on
     }
 
     @Test func earlyFirstNoteIsClampedAtZero() throws {

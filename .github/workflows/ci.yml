@@ -80,5 +80,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-results
-          path: build/TestResults.xcresult
+          path: build/*.xcresult
           retention-days: 7

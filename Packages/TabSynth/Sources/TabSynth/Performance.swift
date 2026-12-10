@@ -21,6 +21,8 @@ public struct PerformedNote: Sendable, Hashable {
     public var isDead: Bool
     /// Keep sounding after `duration` instead of being damped (overlapping notes).
     public var letRing: Bool
+    /// Extra ringing (seconds) after `duration` before damping; curves still follow `duration`.
+    public var ringExtra: Double = 0
     /// String number: a new note on the same string stops the previous one unless it lets ring.
     public var string: Int
     /// Peak amplitude, 0...1.
@@ -107,7 +109,7 @@ public enum Performance {
             let mistakes = errors.noteErrors[note.id]?.flattened ?? []
             if mistakes.contains(.skipped) { return nil }
             var p = PerformedNote(
-                time: note.time + leadIn, duration: note.duration + max(errors.overlapSeconds, 0),
+                time: note.time + leadIn, duration: note.duration,
                 pitch: Double(note.pitch) + errors.detune(string: note.string),
                 bend: note.techniques.bend, vibrato: note.techniques.vibrato,
                 isLegato: note.attack == .legato, isPalmMuted: note.techniques.isPalmMuted,
@@ -116,6 +118,7 @@ public enum Performance {
                 string: note.string,
                 velocity: note.techniques.isGhost ? config.ghostVelocity : config.velocity
             )
+            p.ringExtra = max(errors.overlapSeconds, 0)
             if note.techniques.harmonic != nil { p.pitch += 12 }
             for mistake in mistakes {
                 switch mistake {

@@ -318,3 +318,46 @@ struct DCOffsetTests {
         #expect(abs(estimate.midi - (69 + 12 * log2(44_100 / sr))) < 0.05)
     }
 }
+
+struct OverlapAndOctaveTests {
+    private func attacks(_ result: Transcription) -> [DetectedNote] { result.notes.filter { $0.kind == .attack } }
+
+    // Equally loud consonant intervals (fifth, fourth, third) have a common period below both notes;
+    // the transcriber resolves it using the note known to be ringing.
+    @Test(arguments: [(76.0, 64.0), (64.0, 67.0), (67.0, 63.0), (69.0, 62.0), (64.0, 57.0)])
+    func noteOverRingingString(ringing: Double, picked: Double) {
+        var x = [Float](repeating: 0, count: Int(1.4 * sr))
+        pluck(midi: ringing, at: 0.2, length: 1.2, into: &x, damped: false)
+        pluck(midi: picked, at: 0.6, length: 0.8, into: &x, seed: 2)
+        let result = NoteTranscriber.transcribe(x, sampleRate: sr)
+        let notes = result.notes.filter { $0.kind != .glide }
+        #expect(notes.count == 2, "\(result.notes)")
+        #expect(notes.last?.kind == .attack)
+        #expect(notes.last?.midi.map { abs($0 - picked) < 0.3 } == true, "\(result.notes)")
+    }
+
+    @Test func octaveUpPicked() {
+        let notes: [Expected] = [(0.2, 52), (0.6, 64)]
+        check(NoteTranscriber.transcribe(render(notes, length: 1.2), sampleRate: sr), against: notes)
+    }
+
+    @Test func repeatedPitchThenFastHammerOnStaysTwoNotes() {
+        // 64 picked, 64 re-picked while still ringing, hammer-on to 66 40 ms later.
+        var x = [Float](repeating: 0, count: Int(1.2 * sr))
+        pluck(midi: 64, at: 0.2, length: 0.3, into: &x)
+        pluck(midi: 64, at: 0.5, length: 0.6, into: &x, seed: 2) { t in t >= 0.04 ? 2 : 0 }
+        let result = NoteTranscriber.transcribe(x, sampleRate: sr)
+        #expect(result.notes.count == 3, "\(result.notes)")
+        #expect(result.notes.map(\.kind) == [.attack, .attack, .pitchChange], "\(result.notes)")
+        #expect(result.notes[1].midi.map { abs($0 - 64) < 0.3 } == true, "\(result.notes)")
+        #expect(result.notes[2].midi.map { abs($0 - 66) < 0.3 } == true)
+    }
+
+    @Test func slideDownAnOctaveIsAGlide() {
+        var x = [Float](repeating: 0, count: Int(1.4 * sr))
+        pluck(midi: 64, at: 0.2, length: 1.1, into: &x) { t in -12 * min(max((t - 0.3) / 0.15, 0), 1) }
+        let result = NoteTranscriber.transcribe(x, sampleRate: sr)
+        #expect(result.notes.first?.kind == .attack)
+        #expect(result.notes.dropFirst().contains { $0.kind != .attack && $0.midi.map { abs($0 - 52) < 0.3 } == true }, "\(result.notes)")
+    }
+}

@@ -154,7 +154,8 @@ public final class NoteTranscriber {
 
         let frameTime = (Double(end) - Double(pitch.windowSize) / 2) / sampleRate
         var frame = PitchFrame(time: frameTime, midi: nil, clarity: 0, levelDB: level)
-        if loud, let estimate = pitch.estimate(slice(endingAt: end, length: pitch.windowSize)) {
+        if loud, let raw = pitch.estimate(slice(endingAt: end, length: pitch.windowSize)) {
+            let estimate = resolvingCommonPeriod(raw)
             frame.clarity = estimate.clarity
             if estimate.clarity >= config.clarityThreshold,
                estimate.frequency >= config.minFrequency * (1 - config.rangeMargin), estimate.frequency <= config.maxFrequency * (1 + config.rangeMargin) {
@@ -207,10 +208,10 @@ public final class NoteTranscriber {
         }
         let current = Pitched(time: frame.time, midi: midi, clarity: frame.clarity)
 
-        // Reference: the pending note once it has two estimates, else the last confirmed pitch.
+        // Reference: the pending note once it has three estimates, else the last confirmed pitch.
         var reference = currentPitch
         if var p = pending, frame.time >= p.time + config.pitchStart {
-            if p.frames.count < 2 {
+            if p.frames.count < 3 {          // median of 3 resists one outlier frame
                 p.frames.append(current)
                 pending = p
                 return
@@ -240,33 +241,43 @@ public final class NoteTranscriber {
 
         guard let first = changeRun.first, let last = changeRun.last, last.time - first.time >= config.pitchChangeStable else { return }
 
-        // Octave ambiguity (two strings a fifth apart make MPM report the octave below):
-        // inside the attack window keep the higher octave; later, ignore octave drops and ask
-        // octave rises to be stable longer.
         let runPitch = Self.median(changeRun.map(\.midi))
-        if let reference, abs(abs(runPitch - reference) - 12) < config.stableTolerance {
-            if var p = pending {
-                if runPitch > reference { p.frames = changeRun; pending = p }
-                changeRun.removeAll()
-                intermediateFrames = 0
-                return
-            }
-            if runPitch < reference || last.time - first.time < config.octaveChangeStable {
-                if runPitch < reference { changeRun.removeAll() }
-                return
-            }
-        }
 
         // Overlapping notes: the first frames after an attack may still show the note that was already
         // ringing on another string. If so, the new pitch belongs to the attack itself, not to a new note.
+        // Only for intervals of a fourth or more: a fast hammer-on right after re-picking the ringing pitch
+        // (e.g. 5h7p5 5h7p5) is a small interval and must stay a separate note.
         if var p = pending, let before = pitchBeforeAttack, !p.frames.isEmpty,
-           abs(Self.median(p.frames.map(\.midi)) - before) < config.sameNoteTolerance {
+           abs(Self.median(p.frames.map(\.midi)) - before) < config.sameNoteTolerance,
+           abs(runPitch - before) >= config.overlapMinInterval {
             p.frames = changeRun
             pending = p
-            currentPitch = Self.median(changeRun.map(\.midi))
+            currentPitch = runPitch
             changeRun.removeAll()
             intermediateFrames = 0
             return
+        }
+
+        // Octave ambiguity (two ringing strings a fifth apart make MPM report the octave below).
+        if let reference, abs(abs(runPitch - reference) - 12) < config.stableTolerance {
+            if var p = pending {
+                // Inside the attack window, only when something else was ringing: keep the higher octave.
+                if pitchBeforeAttack != nil {
+                    if runPitch > reference { p.frames = changeRun; pending = p }
+                    changeRun.removeAll()
+                    intermediateFrames = 0
+                    return
+                }
+            } else {
+                let abrupt = intermediateFrames < config.glideFrames
+                // Later: an abrupt octave drop is an estimation error (a real slide down is a glide);
+                // an octave rise must be stable longer.
+                if runPitch < reference && abrupt {
+                    changeRun.removeAll()
+                    return
+                }
+                if runPitch > reference && last.time - first.time < config.octaveChangeStable { return }
+            }
         }
 
         let kind: DetectedNote.Kind = intermediateFrames >= config.glideFrames ? .glide : .pitchChange
@@ -296,6 +307,41 @@ public final class NoteTranscriber {
         notes.append(DetectedNote(time: p.time, midi: midi, clarity: clarity, kind: .attack))
         if let midi { currentPitch = midi }
         pending = nil
+    }
+
+    /// Two consonant notes sounding together (a new note over a ringing one) have a common period below both,
+    /// which MPM reports. When a note is known to be ringing and the estimate is below it, prefer a shorter-lag
+    /// candidate that is not the ringing note and whose period divides the estimate's period.
+    private func resolvingCommonPeriod(_ estimate: PitchEstimate) -> PitchEstimate {
+        guard let ringing = currentPitch ?? pitchBeforeAttack, estimate.midi < ringing - 1 else { return estimate }
+        let ringingFrequency = 440 * pow(2, (ringing - 69) / 12)
+        func isMultiple(_ high: Double, of low: Double) -> Bool {
+            let ratio = high / low
+            let n = ratio.rounded()
+            return n >= 2 && n <= 16 && abs(ratio - n) / n < config.commonPeriodTolerance
+        }
+        // Either the ringing note is itself a harmonic of the reported pitch (a common period), or the reported
+        // pitch is more than an octave below the ringing note (far more likely a common period than a real note
+        // in a solo); then a candidate within an octave of the ringing note is preferred.
+        let farBelow = estimate.midi < ringing - 12
+        guard farBelow || isMultiple(ringingFrequency, of: estimate.frequency) else { return estimate }
+        let candidates = estimate.alternatives.filter {
+            abs($0.midi - ringing) <= 12 && isMultiple($0.frequency, of: estimate.frequency)
+        }
+        // Once the current note is known, it is the best explanation. Before that (attack window), the note
+        // that was already ringing is not the new one.
+        let chosen: PitchEstimate?
+        if pending == nil, let current = currentPitch,
+           let same = candidates.first(where: { abs($0.midi - current) < config.sameNoteTolerance }) {
+            chosen = same
+        } else {
+            let old = pitchBeforeAttack
+            chosen = candidates.filter { c in old.map { abs(c.midi - $0) > config.sameNoteTolerance } ?? true }
+                .max(by: { $0.clarity < $1.clarity })
+        }
+        guard var best = chosen else { return estimate }
+        best.clarity = max(best.clarity, estimate.clarity)
+        return best
     }
 
     // MARK: - Attack timing

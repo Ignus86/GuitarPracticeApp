@@ -24,7 +24,7 @@ Passo 4 (PR #4): TabSynth (Karplus-Strong da Timeline con errori iniettabili, 29
 Passo 5: branch `step/05-scoring`. Modulo Scoring (solo note attese + eventi rilevati, nessun audio): abbinamento ottimale con programmazione dinamica su tutta la frase, finestre facile/normale/difficile ±150/100/60 ms, zona "perfetta" 40%, nota giusta = stesso semitono, sbagliata/mancata/in più, bending e slide via `glide`/pitch frames, riepilogo (percentuale, conteggi, scarto medio, battute con più errori), regole in una Config. Poi test end-to-end Timeline → TabSynth → PitchDSP → Scoring con errori iniettati (≥ 98% su audio pulito, ±20 cent senza note sbagliate), con lead-in.
 
 ## Problemi aperti
-- Passo 5 in corso (branch `step/05-scoring`, PR aperta): Scoring + test end-to-end verdi in locale; resta: CI, revisione del reviewer, merge. Noto: con note sovrapposte di 150 ms a distanza di quinta può comparire 1 nota in più (errore d'ottava di MPM).
+- Scoring + PitchDSP: verificare con registrazioni vere note sovrapposte e bending; il punteggio a sola altezza non distingue un bending dalla nota d'arrivo suonata dritta.
 - PitchDSP: misurare su iPad il costo reale in release (MPM con due FFT da 4096 ogni 5 ms); se serve, FFT reale o Accelerate tramite `FFTTransform`. Un vibrato che parte proprio sull'attacco può spostare l'altezza misurata della nota: verificare con registrazioni vere (modalità diagnostica).
 - Da verificare con file reali dell'utente (checklist Alpha 1): .gp5 (layout byte per byte), significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.
 - Manca un AppIcon (Assets.xcassets): non serve per il simulatore, ma è obbligatorio per la build firmabile/TestFlight (passo 10).

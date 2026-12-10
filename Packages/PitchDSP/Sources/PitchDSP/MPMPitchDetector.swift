@@ -4,6 +4,14 @@ public struct PitchEstimate: Sendable, Hashable {
     public var frequency: Double
     /// NSDF peak height, 0...1 (1 = perfectly periodic).
     public var clarity: Double
+    /// Other NSDF key maxima at shorter lags (higher pitches) with clarity ≥ 0.5.
+    public var alternatives: [PitchEstimate] = []
+
+    public init(frequency: Double, clarity: Double, alternatives: [PitchEstimate] = []) {
+        self.frequency = frequency
+        self.clarity = clarity
+        self.alternatives = alternatives
+    }
 
     public var midi: Double { 69 + 12 * log2(frequency / 440) }
 }
@@ -94,10 +102,16 @@ public final class MPMPitchDetector {
         guard let highest = peaks.map(\.value).max(), highest > 0 else { return nil }
         guard let chosen = peaks.first(where: { $0.value >= k * highest }) else { return nil }
 
-        // Parabolic interpolation around the chosen lag.
-        let i = chosen.lag
+        guard var best = refined(chosen.lag, n: n) else { return nil }
+        // Shorter-lag peaks: candidate higher pitches when the chosen one is the common period of two notes.
+        best.alternatives = peaks.filter { $0.lag < chosen.lag && $0.value >= 0.5 }.compactMap { refined($0.lag, n: n) }
+        return best
+    }
+
+    /// Parabolic interpolation around a key maximum.
+    private func refined(_ i: Int, n: Int) -> PitchEstimate? {
         var lag = Double(i)
-        var value = chosen.value
+        var value = nsdf[i]
         if i > 0 && i + 1 < n {
             let (a, b, c) = (nsdf[i - 1], nsdf[i], nsdf[i + 1])
             let denom = a - 2 * b + c

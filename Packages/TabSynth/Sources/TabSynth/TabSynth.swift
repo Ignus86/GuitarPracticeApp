@@ -73,7 +73,7 @@ public struct TabSynth: Sendable {
         let sorted = notes.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
         for (i, note) in sorted.enumerated() where note.time.isFinite && note.pitch.isFinite {
             // Let ring: not damped at the end of its duration. A later note on the same string always stops it.
-            var stop = note.time + (note.letRing ? config.decaySeconds : max(note.duration, 0))
+            var stop = note.time + (note.letRing ? config.decaySeconds : max(note.duration, 0) + max(note.ringExtra, 0))
             if let next = sorted[(i + 1)...].first(where: { $0.string == note.string && $0.time > note.time }) {
                 stop = min(stop, next.time)
             }
