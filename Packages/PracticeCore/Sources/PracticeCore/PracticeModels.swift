@@ -111,13 +111,22 @@ public struct SongEntry: Sendable, Hashable, Codable, Identifiable {
 public struct LastSession: Sendable, Hashable, Codable {
     public var phraseID: UUID
     public var settings: PracticeSettings
-    /// Measured round-trip latency, seconds (from the calibration).
+    /// Residual latency measured by the calibration, seconds.
     public var latency: Double
+    /// Effect plugin in use (e.g. ToneX) and its saved state (preset), restored at launch.
+    public var pluginID: String?
+    public var pluginState: Data?
+    /// Monitoring volumes: guitar, metronome, guide (0...1).
+    public var volumes: [Float]?
 
-    public init(phraseID: UUID, settings: PracticeSettings, latency: Double) {
+    public init(phraseID: UUID, settings: PracticeSettings, latency: Double, pluginID: String? = nil,
+                pluginState: Data? = nil, volumes: [Float]? = nil) {
         self.phraseID = phraseID
         self.settings = settings
         self.latency = latency
+        self.pluginID = pluginID
+        self.pluginState = pluginState
+        self.volumes = volumes
     }
 }
 

@@ -27,6 +27,8 @@ packages:
     path: Packages/AudioCore
   AudioEngine:
     path: Packages/AudioEngine
+  Persistence:
+    path: Packages/Persistence
 
 targets:
   GuitarPractice:
@@ -63,6 +65,7 @@ targets:
       - package: PracticeCore
       - package: AudioCore
       - package: AudioEngine
+      - package: Persistence
 
   GuitarPracticeTests:
     type: bundle.unit-test
