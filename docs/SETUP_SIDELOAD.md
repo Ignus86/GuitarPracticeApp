@@ -22,15 +22,19 @@ Il workflow **IPA** di GitHub Actions la prepara da solo, senza firma:
 
 ## 2. Preparare il PC (una volta sola)
 
-1. **iTunes e iCloud, versioni scaricate dal sito Apple (obbligatorio)**: servono i driver per parlare con l'iPad, e
-   Sideloadly **non** funziona con le versioni del Microsoft Store.
-   - Prima disinstalla (Impostazioni di Windows → App) eventuali iTunes, iCloud e "Dispositivi Apple" presi dallo
-     Store.
-   - Poi installa iTunes da `https://www.apple.com/itunes/download/win64` e iCloud con i link "non-Microsoft Store"
-     indicati nella pagina di download di `sideloadly.io` (i link normali del sito Apple su Windows 11 aprono lo
-     Store).
-2. Installa **Sideloadly** da `sideloadly.io` (gratuito). Scaricalo solo da lì.
-3. Collega l'iPad col cavo, sbloccalo e tocca **Autorizza** quando chiede di fidarsi del computer.
+1. **iTunes, versione dal sito Apple (obbligatorio)**: porta i driver per parlare con l'iPad. Sideloadly **non**
+   funziona con le versioni del Microsoft Store: se le hai, prima disinstalla (Impostazioni di Windows → App) iTunes,
+   iCloud e "Dispositivi Apple" presi dallo Store.
+   - iTunes 64 bit: https://www.apple.com/itunes/download/win64
+   - Non serve aprirlo né accedere: basta che sia installato.
+2. **iCloud, versione dal sito Apple (solo se serve)**: Sideloadly la indica come richiesta (la usa per l'accesso con
+   l'Apple ID). Prova prima senza: se al momento di installare l'app Sideloadly dà errore di accesso/login,
+   installala da qui (link indicato da sideloadly.io; i link normali di Apple su Windows 11 aprono lo Store):
+   https://updates.cdn-apple.com/2020/windows/001-39935-20200911-1A70AA56-F448-11EA-8CC0-99D41950005E/iCloudSetup.exe
+   - Non serve accedere a iCloud: basta che sia installato.
+3. **Sideloadly** (gratuito), solo dal sito ufficiale: https://sideloadly.io/SideloadlySetup64.exe
+4. Riavvia il PC.
+5. Collega l'iPad col cavo, sbloccalo e tocca **Autorizza** quando chiede di fidarsi del computer.
 
 ## 3. Installare
 
