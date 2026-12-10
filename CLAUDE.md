@@ -21,11 +21,11 @@ App/Sources              App target: composition root only, no logic
 App/Resources            Localizable.xcstrings (Italian, source language "it")
 App/Tests, App/UITests   App unit tests (Swift Testing) and UI tests (XCTest)
 Packages/<Module>/       One Swift package per module, each with README + tests
-Config/                  (planned) single tunable-thresholds file, see DECISIONS
-scripts/ci/              CI helper scripts
-.github/workflows/       ci.yml (Linux + Windows pure modules, macOS app); runs on PRs to main and on main
+Config/                  PracticeConfig.json: all tunable thresholds (bundled in the app; regenerate when config fields change)
+scripts/ci/              CI helpers (ios-test.sh, asc_build_age.py, ExportOptions.plist); scripts/assets/ icon generator
+.github/workflows/       ci.yml (pure modules on Linux + Windows, app on iPad/iPhone simulators + unsigned device build; PRs to main and main); testflight.yml (manual, v* tags, monthly re-upload if build > 70 days)
 .claude/agents/          reviewer.md (read-only reviewer subagent)
-docs/                    PROMPT, STATUS, DECISIONS; (planned) SETUP_TESTFLIGHT, ALPHA1_CHECKLIST
+docs/                    PROMPT, STATUS, DECISIONS, SETUP_TESTFLIGHT, ALPHA1_CHECKLIST
 ```
 
 ## Modules and dependency direction

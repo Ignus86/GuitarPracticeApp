@@ -1,0 +1,78 @@
+# Checklist di prova manuale — Alpha 1
+
+Da fare sull'iPad (iOS 18) con iRig HD 2, cuffie collegate all'iRig e ToneX installato. Segna ogni punto;
+se qualcosa non va, annota cosa hai fatto e cosa è successo, e se possibile manda una registrazione
+diagnostica (punto 9).
+
+## 0. Preparazione
+- [ ] App installata da TestFlight (vedi `docs/SETUP_TESTFLIGHT.md`).
+- [ ] iRig HD 2 collegato all'iPad, chitarra collegata all'iRig, cuffie nell'uscita dell'iRig.
+- [ ] Al primo avvio dell'audio l'app chiede il microfono una sola volta, con un testo in italiano che spiega il
+      motivo. Consenti.
+
+## 1. Importazione
+- [ ] Da **File**: libreria → Importa → scegli un tuo `.gp` (Guitar Pro 7/8). Si apre la scheda del brano.
+- [ ] Da **Safari**: scarica un `.gp5`, Condividi → Guitar Practice. Il brano compare in libreria.
+- [ ] Nella scheda: titolo, artista, **accordatura**, capotasto, **tempo** e numero di battute corrispondono al
+      file (confronta con Guitar Pro o col sito).
+- [ ] Con più tracce: viene proposta la prima traccia di chitarra; puoi cambiarla.
+- [ ] Un file non valido (es. un `.txt` rinominato in `.gp`) mostra un messaggio chiaro, l'app non si chiude.
+
+## 2. Frasi
+- [ ] Scegli un intervallo di battute (es. 17–20), dai un nome ("assolo, battute 17-20") e salva.
+- [ ] La frase compare nell'elenco; tenendo premuto: Storico ed Elimina (con conferma).
+
+## 3. Audio e ToneX
+- [ ] Esercizio → Audio → Plugin: compare **ToneX**. Sceglilo, poi "Scegli il preset": si apre l'interfaccia di
+      ToneX, scegli un preset, chiudi con Fine.
+- [ ] In cuffia senti la chitarra **con il suono di ToneX**.
+- [ ] Chiudi e riapri l'app: ToneX e il preset sono ancora quelli scelti.
+- [ ] Tre cursori (chitarra, metronomo, guida) cambiano il volume separatamente e restano dopo il riavvio.
+- [ ] Indicatore di livello: suonando forte non va in rosso ("distorsione"); se va in rosso abbassa il guadagno
+      dell'iRig. Suonando piano compare "segnale troppo basso".
+- [ ] Senza ToneX (scegli "Nessuno (pulito)"): senti la chitarra pulita e puoi esercitarti lo stesso.
+
+## 4. Latenza
+- [ ] Impostazioni → Latenza: è mostrata la **latenza reale** in ms e il buffer (atteso 128 o 256 campioni).
+- [ ] **Calibra la latenza**: suona una corda a vuoto esattamente su ognuno degli 8 click. Compare lo scarto
+      calibrato in ms. Ripeti 2–3 volte: il valore cambia di pochi ms.
+- [ ] Criterio Alpha 1: latenza reale + scarto calibrato **sotto 20 ms**. Annota i valori: ______ ms + ______ ms.
+- [ ] Suonando, il ritardo tra plettrata e suono in cuffia non disturba.
+
+## 5. Esercizio
+- [ ] Apri una frase: la tablatura a 6 corde è leggibile con l'iPad in orizzontale, la linea "adesso" è fissa.
+- [ ] Suona: conteggio di una battuta, poi la tablatura scorre. Il metronomo si può spegnere.
+- [ ] Velocità: al 50% il BPM mostrato è la metà di quello del brano e la tablatura scorre più lenta.
+- [ ] Ascolta: senti la frase suonata dalla chitarra sintetica alla velocità scelta; il pulsante torna "Suona" da solo.
+- [ ] Suono guida attivo: la senti mentre suoni.
+- [ ] Loop: la frase riparte da sola, con un punteggio per ogni giro ("Giro 1: …%", "Giro 2: …%").
+
+## 6. Punteggio (il punto più importante)
+- [ ] Suona la frase **bene**: quasi tutte le note verdi, punteggio alto (es. sopra 85% a difficoltà normale).
+- [ ] Suona la frase **male** (salta note, sbagliane alcune, vai fuori tempo): le note sbagliate/mancate sono rosse,
+      quelle fuori tempo gialle, il punteggio scende.
+- [ ] Il colore delle note corrisponde a quello che senti di aver suonato. Annota i casi strani (quale battuta,
+      quale tecnica: bending, hammer-on, slide…).
+- [ ] Riepilogo: percentuale, conteggi per tipo, scarto medio in ms, battute con più errori, note in più.
+- [ ] Facile / normale / difficile cambiano davvero la tolleranza.
+
+## 7. Interruzioni
+- [ ] Durante un esercizio **scollega l'iRig**: l'esercizio va in pausa con un messaggio; ricollega e premi
+      Riprendi: riparte con il conteggio, senza riavviare l'app.
+- [ ] Ricevi una **chiamata** (o fai partire un allarme): pausa, poi Riprendi.
+- [ ] Apri l'app ToneX, torna nell'app senza chiuderla e suona: se l'audio si blocca compare l'avviso che
+      suggerisce di chiudere ToneX; chiudila e premi Riprendi.
+
+## 8. Storico e riavvio
+- [ ] Storico della frase: ogni tentativo con data, velocità, BPM e punteggio.
+- [ ] Chiudi l'app (dal selettore app) e riaprila: riparte **dall'ultima frase studiata**, con le stesse
+      impostazioni; un tocco su "Suona" e sei pronto.
+
+## 9. Modalità diagnostica (per mandarmi registrazioni vere)
+- [ ] Impostazioni → tocca **5 volte** "Versione": compare la sezione Diagnostica, attiva "Registra il segnale pulito".
+- [ ] Fai un esercizio; alla fine compare "Esporta registrazione": condividi i due file (`take.wav`, `take.json`)
+      via AirDrop/Mail. Con questi file creo nuovi test sui casi in cui il punteggio sbaglia.
+
+## Esito
+- Data: ________  Versione/build (TestFlight): ________
+- Problemi trovati: ________________________________________________
