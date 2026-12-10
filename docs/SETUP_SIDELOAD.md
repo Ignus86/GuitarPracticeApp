@@ -27,9 +27,9 @@ Il workflow **IPA** di GitHub Actions la prepara da solo, senza firma:
    iCloud e "Dispositivi Apple" presi dallo Store.
    - iTunes 64 bit: https://www.apple.com/itunes/download/win64
    - Non serve aprirlo né accedere: basta che sia installato.
-2. **iCloud, versione dal sito Apple (solo se serve)**: Sideloadly la indica come richiesta (la usa per l'accesso con
-   l'Apple ID). Prova prima senza: se al momento di installare l'app Sideloadly dà errore di accesso/login,
-   installala da qui (link indicato da sideloadly.io; i link normali di Apple su Windows 11 aprono lo Store):
+2. **iCloud, versione dal sito Apple (obbligatorio)**: Sideloadly la usa per l'accesso con l'Apple ID; senza, dopo il
+   codice a 6 cifre l'accesso non va a buon fine (provato su Windows 11). Link indicato da sideloadly.io (i link
+   normali di Apple su Windows 11 aprono lo Store):
    https://updates.cdn-apple.com/2020/windows/001-39935-20200911-1A70AA56-F448-11EA-8CC0-99D41950005E/iCloudSetup.exe
    - Non serve accedere a iCloud: basta che sia installato.
 3. **Sideloadly** (gratuito), solo dal sito ufficiale: https://sideloadly.io/SideloadlySetup64.exe
