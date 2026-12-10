@@ -49,9 +49,11 @@ public struct PracticeSchedule: Sendable {
         guideNotes = guide ? Performance.notes(for: timeline, config: synth) : []
     }
 
-    /// "Ascolta": the phrase played once by the guide, no count-in, no clicks, no scoring.
-    public static func listen(timeline: Timeline, at start: Double, synth: TabSynthConfig = TabSynthConfig()) -> PracticeSchedule {
-        PracticeSchedule(takeStart: start, timeline: timeline, countInBars: 0, passCount: 1, metronome: false, guide: true, synth: synth)
+    /// "Ascolta": the phrase played once by the guide, no count-in, no scoring; clicks only with `metronome`
+    /// (useful to check the alignment of a backing track).
+    public static func listen(timeline: Timeline, at start: Double, metronome: Bool = false,
+                              synth: TabSynthConfig = TabSynthConfig()) -> PracticeSchedule {
+        PracticeSchedule(takeStart: start, timeline: timeline, countInBars: 0, passCount: 1, metronome: metronome, guide: true, synth: synth)
     }
 
     public var end: Double? { passCount.map { firstPassStart + Double($0) * passDuration } }

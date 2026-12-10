@@ -55,7 +55,7 @@ public protocol AudioIO: AnyObject {
     nonisolated var sampleRate: Double { get }
     /// Clean (pre-effects) input, with capture timestamps in stream time.
     nonisolated var input: TimedSampleRing { get }
-    /// Count-in, metronome and guide output.
+    /// Count-in, metronome, guide and backing track output.
     nonisolated var mixer: PlaybackMixer { get }
     nonisolated var meter: LevelMeter { get }
     /// Current stream time (seconds, the clock shared by input and output).
@@ -76,12 +76,14 @@ extension AudioIO {
         streamTime + lead + margin
     }
 
-    /// The three volume sliders of the practice screen (spec: guitar through ToneX, metronome incl. count-in, guide).
-    public func setVolumes(guitar: Float, metronome: Float, guide: Float) {
+    /// The volume sliders of the practice screen: guitar through ToneX, metronome incl. count-in, guide, backing track.
+    public func setVolumes(guitar: Float, metronome: Float, guide: Float, backing: Float) {
         guitarVolume = guitar
         mixer.setGain(metronome, for: .countIn)
         mixer.setGain(metronome, for: .metronome)
         mixer.setGain(guide, for: .guide)
+        mixer.setGain(backing, for: .backingLead)
+        mixer.setGain(backing, for: .backing)
     }
 }
 

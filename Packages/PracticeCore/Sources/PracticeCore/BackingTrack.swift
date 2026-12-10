@@ -59,6 +59,13 @@ public struct BackingSegment: Sendable, Hashable {
     /// Output seconds of one pass of the phrase (repeated when looping).
     public var passDuration: Double
 
+    public init(audioStart: Double, stretch: Double, leadDuration: Double, passDuration: Double) {
+        self.audioStart = audioStart
+        self.stretch = stretch
+        self.leadDuration = leadDuration
+        self.passDuration = passDuration
+    }
+
     /// Audio seconds covered (lead + one pass).
     public var audioDuration: Double { (leadDuration + passDuration) * stretch }
 }

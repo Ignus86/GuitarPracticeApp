@@ -25,7 +25,7 @@ public final class ScheduledAudio: @unchecked Sendable {
     var count: Int { samples.count }
 }
 
-/// Real-time mixer of the scheduled tracks (count-in, metronome, guide) into the output.
+/// Real-time mixer of the scheduled tracks (count-in, metronome, guide, backing track) into the output.
 ///
 /// Tracks are published with an atomic pointer swap; the render callback reads each pointer once per block
 /// and uses the object without retaining it. A replaced track is released only after the render callback
@@ -34,10 +34,12 @@ public final class ScheduledAudio: @unchecked Sendable {
 public final class PlaybackMixer: @unchecked Sendable {
     public enum Track: Int, CaseIterable, Sendable {
         case countIn, metronome, guide
+        /// Backing track during the count-in (once per take) and during the phrase (repeated each pass).
+        case backingLead, backing
     }
 
     /// Fixed number of slots (not `Track.allCases.count`, which may allocate in unoptimized builds).
-    private static let trackCount = 3
+    private static let trackCount = 5
 
     private let slots: UnsafeMutablePointer<catomic_ptr>
     private let gains: UnsafeMutablePointer<catomic_int64>   // Float bit patterns
