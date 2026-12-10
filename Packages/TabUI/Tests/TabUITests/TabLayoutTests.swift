@@ -53,3 +53,17 @@ struct TabLayoutTests {
         #expect(layout.notes(from: 10, to: 12).isEmpty)
     }
 }
+
+struct SongTextTests {
+    @Test func tuningReadsLowToHigh() {
+        #expect(SongText.tuning(Track()) == "E A D G B E")
+        #expect(SongText.tuning(Track(tuning: [64, 59, 55, 50, 45, 38])) == "D A D G B E")
+        #expect(SongText.tuning(Track(tuning: [63, 58, 54, 49, 44, 39])) == "D# G# C# F# A# D#")
+    }
+
+    @Test func tempoText() {
+        #expect(SongText.tempo(120) == "120")
+        #expect(SongText.tempo(92.54) == "92.5")
+        #expect(SongText.tempo(99.98) == "100")
+    }
+}
