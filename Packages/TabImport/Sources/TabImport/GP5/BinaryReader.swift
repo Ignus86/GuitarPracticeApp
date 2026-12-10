@@ -1,3 +1,4 @@
+import Foundation
 /// Little-endian reader for Guitar Pro 3-5 binary files. Every read is bounds-checked.
 struct BinaryReader {
     private let bytes: [UInt8]
@@ -62,7 +63,7 @@ struct BinaryReader {
 
     /// GP files use the Windows code page; decode as Windows-1252 when the bytes are not valid UTF-8.
     private static func decode(_ bytes: ArraySlice<UInt8>) -> String {
-        if let utf8 = String(validating: bytes, as: UTF8.self) { return utf8 }
+        if let utf8 = String(bytes: bytes, encoding: .utf8) { return utf8 }   // String(validating:) needs iOS 18
         var scalars = String.UnicodeScalarView()
         for byte in bytes {
             let code = (0x80...0x9F).contains(byte) ? cp1252High[Int(byte) - 0x80] : UInt32(byte)
