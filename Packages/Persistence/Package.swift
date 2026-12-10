@@ -14,7 +14,7 @@ let package = Package(
         .package(path: "../Scoring"),
     ],
     targets: [
-        .target(name: "Persistence", dependencies: ["TabModel", "PracticeCore", "Scoring"]),
+        .target(name: "Persistence", dependencies: ["TabModel", "PracticeCore"]),
         .testTarget(name: "PersistenceTests", dependencies: ["Persistence", "TabModel", "PracticeCore", "Scoring"]),
     ]
 )

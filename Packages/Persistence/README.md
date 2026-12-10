@@ -1,16 +1,19 @@
 # Persistence
 
-**Purpose:** keeps the library and the history between launches: imported songs (and their original files), phrases, every attempt, and the last session (phrase, settings, latency, plugin and its preset state, volumes). Implements `PracticeCore.PracticeStore`.
+**Purpose:** keeps the library and the history between launches: imported songs (and their original files), phrases, every attempt, the last session (phrase + settings) and the app settings (calibrated latency, plugin and its preset state, volumes). Implements `PracticeCore.PracticeStore`.
 
-**Platforms:** iOS, macOS, Linux, Windows (Foundation only). The app passes its Documents folder, which iOS includes in the iPad backup.
+**Platforms:** iOS, macOS, Linux, Windows (Foundation only). The app passes a folder: **Application Support** is recommended (included in the iPad backup, not exposed in the Files app).
 
-**Public interface:**
-- `FilePracticeStore(root:)` (actor) — all `PracticeStore` methods, plus `saveOriginal(_:songID:fileExtension:)` and `warnings`.
-- `StoreSchema.current`, `StoreError`.
+**Public interface:** `FilePracticeStore(root:)` (actor) — all `PracticeStore` methods, plus `warnings` and `isReadOnly`; `FilePracticeStore.key(_:)`; `StoreSchema.current`; `StoreError` (`notFound`, `newerSchema`, `missingMigration`, `corrupt`, `readOnly`, `invalidID`, `outdatedModel`).
 
-**Layout:** `manifest.json` (songs, phrases, last session), `songs/<id>.json`, `originals/<id>.<ext>`, `attempts/<phraseID>.jsonl` (one attempt per line, appended).
+**Layout:** `manifest.json` (+ `.bak`), `songs/<key>.json` (song + library entry), `originals/<key>.<ext>`, `attempts/<phraseID>.jsonl` (one attempt per line), `last-session.json`, `settings.json`. `<key>` = safe lowercased prefix + hash of the exact id (no collisions, also on case-insensitive file systems).
 
-**Safety:** atomic writes; every file carries `schemaVersion` and is migrated on read (`StoreSchema.migration(from:)`); a damaged manifest is set aside and the store starts empty with a warning; a damaged attempt line is skipped; files from a newer app are not overwritten silently; identifiers are sanitized before becoming file names.
+**Safety:**
+- Atomic writes; the manifest changes in memory only after it is written; the previous manifest is kept as backup.
+- Unreadable index or index from a newer app → read-only store: every change throws, nothing is overwritten.
+- Damaged index → backup → rebuild of the song list from the song files.
+- Attempts: an existing file that cannot be opened is an error (never replaced); a last line cut by a crash is terminated before appending; damaged lines are skipped and reported once.
+- Every file carries `schemaVersion` and is migrated on read; songs saved with an older tablature model raise `outdatedModel` so the app re-imports them from the original file.
 
 **Changing the format:** bump `StoreSchema.current`, add the migration from the previous version, add a test with a file in the old format.
 

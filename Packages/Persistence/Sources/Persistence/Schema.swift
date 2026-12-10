@@ -41,4 +41,9 @@ public enum StoreError: Error, Equatable, Sendable {
     case newerSchema(Int)
     case missingMigration(Int)
     case corrupt(String)
+    /// The store is read-only (index unreadable or written by a newer app): nothing is overwritten.
+    case readOnly
+    case invalidID
+    /// The song was saved with an older tablature data model: re-import it from the original file.
+    case outdatedModel(String)
 }
