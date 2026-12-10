@@ -11,11 +11,16 @@ final class LaunchUITests: XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/demo-solo.gp").path
     }
 
+    static var backingFile: String {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/backing.wav").path
+    }
+
     @MainActor
-    static func launch(importing file: String? = demoFile) -> XCUIApplication {
+    static func launch(importing file: String? = demoFile, backing: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTesting"]
         if let file { app.launchEnvironment["UITEST_IMPORT"] = file }
+        if let backing { app.launchEnvironment["UITEST_BACKING"] = backing }
         app.launch()
         return app
     }

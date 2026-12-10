@@ -30,4 +30,39 @@ final class PracticeFlowUITests: XCTestCase {
         XCTAssertEqual(percentage.label, "0%")
         XCTAssertTrue(app.buttons["practice.start"].firstMatch.waitForExistence(timeout: 5))
     }
+
+    /// Backing track: attached at import, alignment screen opens and saves, a take with the backing is scored.
+    @MainActor
+    func testBackingTrackIsAlignedAndPlayedWithATake() {
+        let app = LaunchUITests.launch(backing: LaunchUITests.backingFile)
+        XCTAssertTrue(LaunchUITests.text(of: "song.title", in: app).contains("Demo Solo"))
+
+        let align = app.buttons["backing.align"].firstMatch
+        for _ in 0..<3 where !align.exists { app.swipeUp() }
+        XCTAssertTrue(align.waitForExistence(timeout: 15))
+        XCTAssertTrue(LaunchUITests.text(of: "backing.file", in: app).contains("backing.wav"))
+        align.tap()
+        // The music of the fixture starts at 1 s: proposed as the start of bar 1.
+        XCTAssertTrue(app.descendants(matching: .any)["backing.offset"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(LaunchUITests.text(of: "backing.offset", in: app).contains("1.0"))
+        app.buttons["+0.10 s"].firstMatch.tap()
+        XCTAssertTrue(LaunchUITests.text(of: "backing.offset", in: app).contains("1.1"))
+        app.navigationBars.buttons["Fine"].firstMatch.tap()                    // common.done
+
+        let save = app.buttons["song.savePhrase"].firstMatch
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        let phrase = app.buttons["song.phrase"].firstMatch
+        XCTAssertTrue(phrase.waitForExistence(timeout: 10))
+        phrase.tap()
+
+        let start = app.buttons["practice.start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: start)
+        waitForExpectations(timeout: 30)                                  // the backing is prepared first
+        start.tap()
+        let percentage = app.staticTexts["result.percentage"].firstMatch
+        XCTAssertTrue(percentage.waitForExistence(timeout: 40))
+        XCTAssertEqual(percentage.label, "0%")
+    }
 }

@@ -109,7 +109,7 @@ struct BackingAlignView: View {
         Section("backing.align.listen") {
             HStack {
                 Button { player.toggle() } label: {
-                    Label(player.isPlaying ? "backing.pause" : "backing.play",
+                    Label(player.isPlaying ? LocalizedStringKey("backing.pause") : LocalizedStringKey("backing.play"),
                           systemImage: player.isPlaying ? "pause.fill" : "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
