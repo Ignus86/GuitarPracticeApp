@@ -54,6 +54,22 @@ diagnostica (punto 9).
 - [ ] Suono guida attivo: la senti mentre suoni.
 - [ ] Loop: la frase riparte da sola, con un punteggio per ogni giro ("Giro 1: …%", "Giro 2: …%").
 
+## 5b. Base (MP3)
+- [ ] Nella scheda del brano → Base → **Importa base…**: scegli un MP3 (o M4A/WAV) dall'app File. Si apre
+      "Allinea base" con l'inizio della battuta 1 già proposto (dove comincia la musica).
+- [ ] Riproduci la base, tocca **Segna qui l'inizio della battuta 1** sul primo tempo della battuta 1, poi
+      correggi con ±0,01/±0,1 s.
+- [ ] Apri una frase, metronomo attivo, **Ascolta**: i clic cadono a tempo con la base. Se no, menu ⋯ →
+      Allinea base, correggi, chiudi: la base si prepara di nuovo da sola.
+- [ ] (Solo se la base "scivola" andando avanti) Battuta di controllo lontana → ascoltala → **Segna qui la
+      battuta di controllo**: il tempo si corregge (es. 100,8 %). Riprova con Ascolta.
+- [ ] Suona una frase a metà del brano: durante il conteggio senti già la base (la battuta prima della frase),
+      poi la frase; in loop la base riparte con la frase a ogni giro.
+- [ ] Velocità al 50%: la base rallenta **senza cambiare intonazione** e resta a tempo con la tablatura.
+- [ ] Cursore "Base" in Audio: cambia il volume della base e resta dopo il riavvio.
+- [ ] Il punteggio non cambia con la base accesa o spenta (l'app ascolta solo la chitarra dall'iRig).
+- [ ] Rimuovi base (con conferma): frasi e storico restano.
+
 ## 6. Punteggio (il punto più importante)
 - [ ] Suona la frase **bene**: quasi tutte le note verdi, punteggio alto (es. sopra 85% a difficoltà normale).
 - [ ] Suona la frase **male** (salta note, sbagliane alcune, vai fuori tempo): le note sbagliate/mancate sono rosse,

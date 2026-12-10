@@ -6,7 +6,7 @@
 
 **Public interface:** `FilePracticeStore(root:)` (actor) — all `PracticeStore` methods, plus `warnings` and `isReadOnly`; `FilePracticeStore.key(_:)`; `StoreSchema.current`; `StoreError` (`notFound`, `newerSchema`, `missingMigration`, `corrupt`, `readOnly`, `invalidID`, `outdatedModel`).
 
-**Layout:** `manifest.json` (+ `.bak`), `songs/<key>.json` (song + library entry), `originals/<key>.<ext>`, `attempts/<phraseID>.jsonl` (one attempt per line), `last-session.json`, `settings.json`. `<key>` = safe lowercased prefix + hash of the exact id (no collisions, also on case-insensitive file systems).
+**Layout:** `manifest.json` (+ `.bak`), `songs/<key>.json` (song + library entry), `originals/<key>.<ext>`, `attempts/<phraseID>.jsonl` (one attempt per line), `backing/<key>.json` + `backing/<key>.<ext>` (backing track alignment and audio), `last-session.json`, `settings.json`. `<key>` = safe lowercased prefix + hash of the exact id (no collisions, also on case-insensitive file systems).
 
 **Safety:**
 - Atomic writes; the manifest changes in memory only after it is written; the previous manifest is kept as backup.

@@ -10,10 +10,11 @@
   - `process(_:at:)` — clean input samples with their **capture** stream time (dropouts are detected and re-anchored)
   - `tick(now:) -> PracticeSnapshot` — **now** = current stream time; judging never goes past the analysed input
 - `PracticeSnapshot` — state, current pass and phrase time, count-in beats left, live results per unfinalized pass (stabilized), `newlyFinished` passes (the app saves their `Attempt`s), all passes, input gaps.
-- `PracticeSchedule` (Sendable, immutable) — for the AudioEngine thread: `clicks(from:to:)` (count-in + metronome), `guide(from:to:)` (guide notes at the chosen speed for every pass), `passStart(_:)`, `end`. `PracticeSchedule.listen(timeline:at:)` = "Ascolta" (guide only, no scoring).
+- `PracticeSchedule` (Sendable, immutable) — for the AudioEngine thread: `clicks(from:to:)` (count-in + metronome), `guide(from:to:)` (guide notes at the chosen speed for every pass), `passStart(_:)`, `end`. `PracticeSchedule.listen(timeline:at:metronome:)` = "Ascolta" (guide, clicks only if asked, no scoring).
+- `BackingTrack` (file name, duration, `offset` = where bar 1 starts in the audio, `rate` = audio seconds per tab second; `rate(offset:barTabTime:barAudioTime:)` for two-point alignment) and `BackingAlignment` (`tabTime(ofBar:in:trackIndex:)` with repeats expanded, `segment(for:phraseTabTime:timeline:countInDuration:)` → `BackingSegment`: audio start, stretch = rate × speed, count-in lead, pass).
 - `LatencyCalibrator.estimate(clicks:onsets:)` — median click-to-onset offset with outlier rejection.
 - Models: `Phrase`, `PracticeSettings` (speed 40–120%, difficulty, loop, metronome, guide — fixed per session), `Attempt` (pass start date, phrase bars/track, speed, BPM, difficulty, pass, latency, config hash, per-note results), `SongEntry`, `LastSession`.
-- `PracticeStore` protocol (async, Sendable): songs, phrases, attempts, last session — implemented by Persistence (which owns the schema version). `InMemoryPracticeStore` actor for tests/previews.
+- `PracticeStore` protocol (async, Sendable): songs, phrases, attempts, backing tracks (alignment + audio file URL), last session — implemented by Persistence (which owns the schema version). `InMemoryPracticeStore` actor for tests/previews.
 - `NoteDetecting` protocol + `TranscriberDetector` (PitchDSP adapter); `ScoringAdapter`.
 - `PracticeConfig` — the single configuration file (`Config/PracticeConfig.json`): each section loads with its own fallback; unknown keys and bad values produce warnings; values are validated. `detectorDelay` (live) and `settleDelay` (final).
 
