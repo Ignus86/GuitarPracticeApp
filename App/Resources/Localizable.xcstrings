@@ -1,32 +1,1152 @@
 {
   "sourceLanguage" : "it",
   "strings" : {
-    "home.schemaVersion %lld" : {
+    "alert.audio.message %@" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versione modello dati: %lld"
+            "value" : "Non è stato possibile avviare l'audio. Controlla che l'iRig sia collegato.\n\nDettagli: %@"
           }
         }
       }
     },
-    "home.subtitle" : {
+    "alert.audio.title" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esercitati sui tuoi assoli"
+            "value" : "Audio non disponibile"
           }
         }
       }
     },
-    "home.title" : {
+    "alert.import.damaged" : {
       "localizations" : {
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guitar Practice"
+            "value" : "Il file sembra danneggiato o incompleto e non si può leggere."
+          }
+        }
+      }
+    },
+    "alert.import.generic" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile leggere il file."
+          }
+        }
+      }
+    },
+    "alert.import.noTracks" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il file non contiene tracce da studiare."
+          }
+        }
+      }
+    },
+    "alert.import.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importazione non riuscita"
+          }
+        }
+      }
+    },
+    "alert.import.unsupported" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo file non è una tablatura Guitar Pro supportata. Puoi importare file .gp (Guitar Pro 7 e 8) e .gp5."
+          }
+        }
+      }
+    },
+    "alert.import.version %@" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo formato (%@) non è ancora supportato. Esporta il brano in .gp o .gp5 e riprova."
+          }
+        }
+      }
+    },
+    "alert.inputLost.message" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'esercizio è in pausa. Ricollega l'iRig e premi Riprendi."
+          }
+        }
+      }
+    },
+    "alert.inputLost.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iRig scollegato"
+          }
+        }
+      }
+    },
+    "alert.microphone.message" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per ascoltare la chitarra dall'iRig consenti l'accesso al microfono in Impostazioni > Privacy > Microfono."
+          }
+        }
+      }
+    },
+    "alert.microphone.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve l'accesso all'ingresso audio"
+          }
+        }
+      }
+    },
+    "alert.plugin.failed" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il plugin non si è caricato. Puoi esercitarti comunque con il suono pulito."
+          }
+        }
+      }
+    },
+    "alert.plugin.missing" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il plugin scelto (ad esempio ToneX) non è installato. Puoi esercitarti comunque con il suono pulito."
+          }
+        }
+      }
+    },
+    "alert.plugin.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effetto non disponibile"
+          }
+        }
+      }
+    },
+    "alert.save.message" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile salvare i dati. Controlla lo spazio libero sull'iPad."
+          }
+        }
+      }
+    },
+    "alert.save.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvataggio non riuscito"
+          }
+        }
+      }
+    },
+    "alert.stalled.message" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probabilmente l'app ToneX è aperta in background e tiene occupato l'audio. Chiudila dal selettore delle app e premi Riprendi."
+          }
+        }
+      }
+    },
+    "alert.stalled.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'audio si è fermato"
+          }
+        }
+      }
+    },
+    "alert.store.message %@" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
+    "alert.store.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attenzione alla libreria"
+          }
+        }
+      }
+    },
+    "audio.guide" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guida"
+          }
+        }
+      }
+    },
+    "audio.guitar" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chitarra"
+          }
+        }
+      }
+    },
+    "audio.metronome" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metronomo"
+          }
+        }
+      }
+    },
+    "audio.volumes" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumi"
+          }
+        }
+      }
+    },
+    "common.done" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fine"
+          }
+        }
+      }
+    },
+    "common.ok" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "diagnostic.enabled" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registra il segnale pulito"
+          }
+        }
+      }
+    },
+    "diagnostic.export" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esporta registrazione"
+          }
+        }
+      }
+    },
+    "diagnostic.help" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni esercizio salva l'ingresso pulito e i tempi del metronomo, da inviare per creare nuovi test."
+          }
+        }
+      }
+    },
+    "diagnostic.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostica"
+          }
+        }
+      }
+    },
+    "difficulty.easy" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facile"
+          }
+        }
+      }
+    },
+    "difficulty.hard" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difficile"
+          }
+        }
+      }
+    },
+    "difficulty.normal" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normale"
+          }
+        }
+      }
+    },
+    "history.details %lld %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocità %lld%% · %lld BPM"
+          }
+        }
+      }
+    },
+    "history.empty" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun tentativo ancora."
+          }
+        }
+      }
+    },
+    "library.empty.message" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa un file .gp o .gp5 dall'app File, oppure aprilo con \"Condividi\" da Safari."
+          }
+        }
+      }
+    },
+    "library.empty.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun brano"
+          }
+        }
+      }
+    },
+    "library.import" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa"
+          }
+        }
+      }
+    },
+    "library.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Libreria"
+          }
+        }
+      }
+    },
+    "meter.clipping" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segnale in distorsione: abbassa il guadagno dell'iRig"
+          }
+        }
+      }
+    },
+    "meter.input" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresso"
+          }
+        }
+      }
+    },
+    "meter.tooLow" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segnale troppo basso: alza il guadagno dell'iRig"
+          }
+        }
+      }
+    },
+    "plugin.clean" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuno (pulito)"
+          }
+        }
+      }
+    },
+    "plugin.footer" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il rilevamento delle note usa sempre il segnale pulito, prima dell'effetto."
+          }
+        }
+      }
+    },
+    "plugin.noEditor" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo plugin non ha un'interfaccia"
+          }
+        }
+      }
+    },
+    "plugin.none.installed" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun plugin AUv3 trovato. Installa ToneX per sentire il tuo suono; puoi comunque esercitarti in pulito."
+          }
+        }
+      }
+    },
+    "plugin.openEditor" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli il preset"
+          }
+        }
+      }
+    },
+    "plugin.selected" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plugin"
+          }
+        }
+      }
+    },
+    "plugin.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effetto (ToneX)"
+          }
+        }
+      }
+    },
+    "practice.audio" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        }
+      }
+    },
+    "practice.countIn %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conteggio: %lld"
+          }
+        }
+      }
+    },
+    "practice.difficulty" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difficoltà"
+          }
+        }
+      }
+    },
+    "practice.finished" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finito"
+          }
+        }
+      }
+    },
+    "practice.guide" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suono guida"
+          }
+        }
+      }
+    },
+    "practice.history" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storico"
+          }
+        }
+      }
+    },
+    "practice.listen" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolta"
+          }
+        }
+      }
+    },
+    "practice.listening" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolto"
+          }
+        }
+      }
+    },
+    "practice.loop" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loop"
+          }
+        }
+      }
+    },
+    "practice.metronome" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metronomo"
+          }
+        }
+      }
+    },
+    "practice.pass %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giro %lld"
+          }
+        }
+      }
+    },
+    "practice.pause" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausa"
+          }
+        }
+      }
+    },
+    "practice.paused" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In pausa"
+          }
+        }
+      }
+    },
+    "practice.ready" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto"
+          }
+        }
+      }
+    },
+    "practice.resume" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprendi"
+          }
+        }
+      }
+    },
+    "practice.speed %lld %@" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocità %lld%% · %@ BPM"
+          }
+        }
+      }
+    },
+    "practice.start" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suona"
+          }
+        }
+      }
+    },
+    "practice.stop" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "practice.stopListening" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferma ascolto"
+          }
+        }
+      }
+    },
+    "result.early" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In anticipo"
+          }
+        }
+      }
+    },
+    "result.extra" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note in più"
+          }
+        }
+      }
+    },
+    "result.late" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In ritardo"
+          }
+        }
+      }
+    },
+    "result.meanOffset %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarto medio: %lld ms"
+          }
+        }
+      }
+    },
+    "result.missed" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mancate"
+          }
+        }
+      }
+    },
+    "result.passScore %lld %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giro %lld: %lld%%"
+          }
+        }
+      }
+    },
+    "result.percentage %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        }
+      }
+    },
+    "result.perfect" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perfette"
+          }
+        }
+      }
+    },
+    "result.worstBars %@" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battute con più errori: %@"
+          }
+        }
+      }
+    },
+    "result.wrong" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sbagliate"
+          }
+        }
+      }
+    },
+    "settings.calibrate" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibra la latenza"
+          }
+        }
+      }
+    },
+    "settings.calibrate.failed.message" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ho sentito abbastanza note pulite. Controlla il livello d'ingresso e riprova, suonando una nota per click."
+          }
+        }
+      }
+    },
+    "settings.calibrate.failed.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibrazione non riuscita"
+          }
+        }
+      }
+    },
+    "settings.calibrate.help" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senti 8 click: pizzica una corda a vuoto esattamente su ognuno. L'app misura lo scarto e lo compensa nel punteggio."
+          }
+        }
+      }
+    },
+    "settings.calibrate.running" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suona una nota a ogni click…"
+          }
+        }
+      }
+    },
+    "settings.latency" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latenza"
+          }
+        }
+      }
+    },
+    "settings.latency.buffer" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffer (campioni)"
+          }
+        }
+      }
+    },
+    "settings.latency.calibrated" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarto calibrato"
+          }
+        }
+      }
+    },
+    "settings.latency.hardware" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latenza reale (ingresso + uscita)"
+          }
+        }
+      }
+    },
+    "settings.latency.notCalibrated" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibrazione non ancora eseguita."
+          }
+        }
+      }
+    },
+    "settings.latency.unknown" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'audio non è ancora attivo."
+          }
+        }
+      }
+    },
+    "settings.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impostazioni"
+          }
+        }
+      }
+    },
+    "settings.version" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versione"
+          }
+        }
+      }
+    },
+    "song.artist" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artista"
+          }
+        }
+      }
+    },
+    "song.bars" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battute"
+          }
+        }
+      }
+    },
+    "song.capo" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capotasto"
+          }
+        }
+      }
+    },
+    "song.firstBar %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dalla battuta %lld"
+          }
+        }
+      }
+    },
+    "song.info" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brano"
+          }
+        }
+      }
+    },
+    "song.lastBar %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alla battuta %lld"
+          }
+        }
+      }
+    },
+    "song.newPhrase" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuova frase"
+          }
+        }
+      }
+    },
+    "song.phrase.bars %lld %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battute %lld-%lld"
+          }
+        }
+      }
+    },
+    "song.phrase.delete" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina"
+          }
+        }
+      }
+    },
+    "song.phrase.delete.confirm" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina frase e tentativi"
+          }
+        }
+      }
+    },
+    "song.phrase.delete.message" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verranno eliminati anche tutti i tentativi salvati per questa frase."
+          }
+        }
+      }
+    },
+    "song.phrase.delete.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminare la frase?"
+          }
+        }
+      }
+    },
+    "song.phrase.history" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storico"
+          }
+        }
+      }
+    },
+    "song.phraseName.placeholder %lld %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battute %lld-%lld"
+          }
+        }
+      }
+    },
+    "song.phrases" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frasi"
+          }
+        }
+      }
+    },
+    "song.phrases.empty" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna frase salvata: scegli le battute qui sotto."
+          }
+        }
+      }
+    },
+    "song.savePhrase" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva frase"
+          }
+        }
+      }
+    },
+    "song.tempo" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo (BPM)"
+          }
+        }
+      }
+    },
+    "song.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titolo"
+          }
+        }
+      }
+    },
+    "song.track" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traccia"
+          }
+        }
+      }
+    },
+    "song.track.unnamed %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Traccia %lld"
+          }
+        }
+      }
+    },
+    "song.tuning" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accordatura"
+          }
+        }
+      }
+    },
+    "unit.ms %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ms"
           }
         }
       }

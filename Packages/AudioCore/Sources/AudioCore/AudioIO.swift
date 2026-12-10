@@ -100,6 +100,8 @@ public final class FakeAudioIO: AudioIO {
     public var onEvent: (@MainActor (AudioEvent) -> Void)?
     /// What the listener heard (mixer output, after the simulated output latency), for tests.
     public private(set) var output: [Float] = []
+    /// False in the simulator: the output is not kept (it would grow without limit).
+    public var keepsOutput = true
     public private(set) var isRunning = false
 
     private var source: [Float]
@@ -167,7 +169,7 @@ public final class FakeAudioIO: AudioIO {
             for i in 0..<blockSize { outputBlock[i] = 0 }
             // Rendered now, heard `outputLatency` later.
             outputBlock.withUnsafeMutableBufferPointer { mixer.render(into: $0.baseAddress!, frames: blockSize, time: now + outputDelay) }
-            output += outputBlock
+            if keepsOutput { output += outputBlock }
             frame.add(Int64(blockSize))
         }
     }

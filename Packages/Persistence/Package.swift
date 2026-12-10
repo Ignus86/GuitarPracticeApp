@@ -11,10 +11,11 @@ let package = Package(
     dependencies: [
         .package(path: "../TabModel"),
         .package(path: "../PracticeCore"),
+        .package(path: "../TabImport"),
         .package(path: "../Scoring"),
     ],
     targets: [
-        .target(name: "Persistence", dependencies: ["TabModel", "PracticeCore"]),
-        .testTarget(name: "PersistenceTests", dependencies: ["Persistence", "TabModel", "PracticeCore", "Scoring"]),
+        .target(name: "Persistence", dependencies: ["TabModel", "PracticeCore", "TabImport"]),
+        .testTarget(name: "PersistenceTests", dependencies: ["Persistence", "TabModel", "PracticeCore", "Scoring", "TabImport"]),
     ]
 )
