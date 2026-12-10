@@ -146,8 +146,9 @@ struct BackingAlignView: View {
         Section {
             LabeledContent("backing.offset") {
                 Text(verbatim: Self.seconds(track.offset)).monospacedDigit()
-                    .accessibilityIdentifier("backing.offset")
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("backing.offset")
             nudges([-0.1, -0.01, 0.01, 0.1], id: "backing.offsetNudge") { delta in change { $0.offset += delta } }
             Button("backing.markBarOne") {
                 let t = player.markTime
@@ -174,8 +175,9 @@ struct BackingAlignView: View {
         return Section {
             LabeledContent("backing.rate") {
                 Text(verbatim: track.rate.formatted(.percent.precision(.fractionLength(1)))).monospacedDigit()
-                    .accessibilityIdentifier("backing.rate")
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("backing.rate")
             nudges([-0.01, -0.001, 0.001, 0.01], percent: true, id: "backing.rateNudge") { delta in change { $0.rate += delta } }
             Stepper(value: $checkBar, in: 2...bars) { Text("backing.checkBar \(checkBar)") }
             Button("backing.playCheckBar") {
