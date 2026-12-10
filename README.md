@@ -21,6 +21,7 @@ il segnale pulito (prima di ToneX) e dà un punteggio nota per nota.
 - Specifiche: [docs/PROMPT.md](docs/PROMPT.md)
 - Stato e prossimi passi: [docs/STATUS.md](docs/STATUS.md)
 - Decisioni tecniche: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Installare gratis sull'iPad (Sideloadly): [docs/SETUP_SIDELOAD.md](docs/SETUP_SIDELOAD.md)
 - Pubblicare su TestFlight: [docs/SETUP_TESTFLIGHT.md](docs/SETUP_TESTFLIGHT.md)
 - Prova manuale sull'iPad: [docs/ALPHA1_CHECKLIST.md](docs/ALPHA1_CHECKLIST.md)
 - Contesto per lo sviluppo: [CLAUDE.md](CLAUDE.md)
@@ -49,7 +50,8 @@ L'app (`App/`) assembla i moduli. I moduli puri si compilano e si testano anche 
 
 Il progetto Xcode è generato con [XcodeGen](https://github.com/yonaskolb/XcodeGen) da `project.yml` e non è nel
 repository. Tutto ciò che richiede macOS gira su GitHub Actions: `ci.yml` (moduli su Linux e Windows, app su
-simulatore iPad e iPhone, build per dispositivo) e `testflight.yml` (firma e caricamento su TestFlight).
+simulatore iPad e iPhone, build per dispositivo), `ipa.yml` (`.ipa` senza firma da installare gratis) e
+`testflight.yml` (firma e caricamento su TestFlight).
 
 ```sh
 cd Packages/Scoring && swift test        # un modulo puro, su qualunque sistema

@@ -5,7 +5,8 @@ se qualcosa non va, annota cosa hai fatto e cosa è successo, e se possibile man
 diagnostica (punto 9).
 
 ## 0. Preparazione
-- [ ] App installata da TestFlight (vedi `docs/SETUP_TESTFLIGHT.md`).
+- [ ] App installata gratis col PC (vedi `docs/SETUP_SIDELOAD.md`) oppure da TestFlight se hai l'account a
+      pagamento (vedi `docs/SETUP_TESTFLIGHT.md`). Gratis l'app dura 7 giorni: fai la checklist entro quel tempo.
 - [ ] iRig HD 2 collegato all'iPad, chitarra collegata all'iRig, cuffie nell'uscita dell'iRig.
 - [ ] Al primo avvio dell'audio l'app chiede il microfono una sola volta, con un testo in italiano che spiega il
       motivo. Consenti.
@@ -81,5 +82,5 @@ diagnostica (punto 9).
       via AirDrop/Mail. Con questi file creo nuovi test sui casi in cui il punteggio sbaglia.
 
 ## Esito
-- Data: ________  Versione/build (TestFlight): ________
+- Data: ________  Versione/build (nome del file .ipa o TestFlight): ________
 - Problemi trovati: ________________________________________________

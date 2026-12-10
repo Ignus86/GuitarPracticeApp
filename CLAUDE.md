@@ -23,9 +23,9 @@ App/Tests, App/UITests   App unit tests (Swift Testing) and UI tests (XCTest)
 Packages/<Module>/       One Swift package per module, each with README + tests
 Config/                  PracticeConfig.json: all tunable thresholds (bundled in the app; regenerate when config fields change)
 scripts/ci/              CI helpers (ios-test.sh, asc_build_age.py, ExportOptions.plist); scripts/assets/ icon generator
-.github/workflows/       ci.yml (pure modules on Linux + Windows, app on iPad/iPhone simulators + unsigned device build; PRs to main and main); testflight.yml (manual, v* tags, monthly re-upload if build > 70 days)
+.github/workflows/       ci.yml (pure modules on Linux + Windows, app on iPad/iPhone simulators + unsigned device build; PRs to main and main); ipa.yml (unsigned .ipa for free sideloading: artifact on main, release asset on v* tags); testflight.yml (manual, v* tags, re-upload on 1st/15th if build > 70 days)
 .claude/agents/          reviewer.md (read-only reviewer subagent)
-docs/                    PROMPT, STATUS, DECISIONS, SETUP_TESTFLIGHT, ALPHA1_CHECKLIST
+docs/                    PROMPT, STATUS, DECISIONS, SETUP_SIDELOAD, SETUP_TESTFLIGHT, ALPHA1_CHECKLIST
 ```
 
 ## Modules and dependency direction
