@@ -16,6 +16,7 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 | 8 | Persistence | ✅ fatto |
 | 9 | TabUI e App | ✅ fatto |
 | 10 | Workflow TestFlight, SETUP_TESTFLIGHT.md, ALPHA1_CHECKLIST.md | ✅ fatto |
+| 11 | Installazione gratuita: workflow IPA senza firma + SETUP_SIDELOAD.md (Sideloadly) | ✅ fatto |
 
 ## Alpha 1: criteri di "fatto"
 
@@ -23,7 +24,7 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 |---|---|
 | Tutti i test verdi in CI (moduli e app) | ✅ |
 | ≥98% di note classificate bene su audio sintetico, ±20 cent mai sbagliate | ✅ (IntegrationTests: 100%) |
-| Build su TestFlight dal workflow, o almeno build firmabile che compila in CI | 🟡 build Release per dispositivo senza firma compila in CI; TestFlight in attesa dell'account sviluppatore (workflow pronto, mai eseguito con i secret) |
+| Build su TestFlight dal workflow, o almeno build firmabile che compila in CI | 🟡 build Release per dispositivo senza firma compila in CI e viene pubblicata come `.ipa` per l'installazione gratuita (Sideloadly); TestFlight in attesa dell'account sviluppatore (workflow pronto, mai eseguito con i secret) |
 | Latenza misurata sotto 20 ms sull'iPad con iRig e ToneX | ⚪ da verificare (checklist punto 4) |
 | Checklist manuale superata (file propri, frase bene/male, punteggio credibile) | ⚪ da fare (`docs/ALPHA1_CHECKLIST.md`) |
 | Revisione indipendente di architettura, thread audio e test, problemi risolti | ✅ a ogni passo |
@@ -32,6 +33,7 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 Il tag `v0.1.0-alpha1` è un **candidato**: l'Alpha 1 è chiusa quando i tre punti aperti sopra sono verificati.
 
 ## Ultimo passo completato
+Passo 11 (PR #11): workflow `ipa.yml` (IPA senza firma a ogni push su main come artifact e allegato alla release per i tag `v*`), guida `docs/SETUP_SIDELOAD.md` per installarla gratis con Sideloadly e un Apple ID normale (scade ogni 7 giorni), checklist aggiornata.
 Passo 10 (PR #10): icona generata da script, workflow TestFlight (manuale, tag, controllo il 1 e 15 del mese con ricarica oltre i 70 giorni, firma solo in esportazione con chiave API, chiave mai stampata), build Release per dispositivo in CI, docs/SETUP_TESTFLIGHT.md e docs/ALPHA1_CHECKLIST.md, README. Revisione fatta, problemi importanti corretti.
 Passo 9 (PR #9): TabUI (tablatura che scorre, colori, anteprima del giro successivo in loop), PracticeRunner e LatencyCalibration in AudioCore, SongLibrary in Persistence, schermate dell'app (libreria, brano, esercizio, audio/ToneX, impostazioni con calibrazione, storico, diagnostica nascosta), catalogo italiano, test di interfaccia su iPad (importazione, frase, esercizio completo) e iPhone (avvio e importazione), build per dispositivo senza firma in CI. Revisione fatta, problemi importanti corretti.
 Passo 8 (PR #8): Persistence — archivio su file JSON (brani + originali, frasi, tentativi in append, ultima sessione, impostazioni dell'app), versione dello schema e migrazioni, sola lettura se l'indice è illeggibile o più nuovo, backup e ricostruzione, nomi file senza collisioni; 13 test. Revisione fatta, problemi critici corretti.
@@ -40,7 +42,7 @@ Passo 6 (PR #6): PracticeCore — sessione (conteggio, loop, pausa/ripresa, stop
 Passo 5 (PR #5): Scoring (DP a segmenti, finestre, perfetta/anticipo/ritardo/sbagliata/mancata, note in più, bending, live stabile, 34 test) e IntegrationTests (catena Timeline → TabSynth → PitchDSP → Scoring, 15 test: 100% su audio pulito a 48/44,1 kHz, ±20 cent mai sbagliate, ogni errore iniettato classificato correttamente). Revisione fatta, problemi importanti corretti. (Passi 1-4: scheletro, TabModel/TabImport, Timeline, TabSynth/PitchDSP.)
 
 ## Prossimo passo
-Checkpoint Alpha 1 (tag candidato `v0.1.0-alpha1`). In attesa dell'utente: account sviluppatore + secret e prova sull'iPad con la checklist (vedi sotto). Nel frattempo, senza bisogno dell'utente: rendere garantito dal codice il lettore unico del buffer (calibrazione/esercizio), mostrare la latenza del plugin accanto a quella reale. Dopo la prova: correggere i problemi trovati, con nuovi test dalle registrazioni diagnostiche. Le Alpha 2–5 (roadmap in docs/PROMPT.md) vanno su branch separati e si uniscono solo dopo la prova dell'Alpha 1.
+Checkpoint Alpha 1 (tag candidato `v0.1.0-alpha1`). In attesa dell'utente: installazione gratuita (`docs/SETUP_SIDELOAD.md`) e prova sull'iPad con la checklist (vedi sotto). Nel frattempo, senza bisogno dell'utente: rendere garantito dal codice il lettore unico del buffer (calibrazione/esercizio), mostrare la latenza del plugin accanto a quella reale. Dopo la prova: correggere i problemi trovati, con nuovi test dalle registrazioni diagnostiche. Le Alpha 2–5 (roadmap in docs/PROMPT.md) vanno su branch separati e si uniscono solo dopo la prova dell'Alpha 1.
 
 ## Problemi aperti
 - Da verificare sull'iPad (checklist Alpha 1): il nodo di lettura del segnale pulito in parallelo a ToneX riceve davvero l'audio; con un cavo di loopback la latenza residua dopo la calibrazione è di pochi ms sia a 128 sia a 256 campioni; formato accettato da ToneX (mono/stereo); comportamento con l'app ToneX aperta in background.
@@ -49,13 +51,15 @@ Checkpoint Alpha 1 (tag candidato `v0.1.0-alpha1`). In attesa dell'utente: accou
 - Da verificare con file reali dell'utente (checklist Alpha 1): .gp5 (layout byte per byte), significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.
 - La latenza reale mostrata non include il ritardo interno del plugin (`AUAudioUnit.latency` di ToneX): aggiungerlo o mostrarlo accanto.
 - TestFlight: il workflow non è mai stato eseguito con i secret. L'archivio è creato senza firma e firmato solo all'esportazione; se la versione di Xcode del runner non lo permette, piano B in docs/SETUP_TESTFLIGHT.md (registrare l'iPad e firmare in archiviazione).
+- Installazione gratuita: la build senza firma non è mai stata firmata con Sideloadly e installata su un dispositivo vero; da verificare alla prima installazione.
 - La modalità diagnostica non resta attiva dopo il riavvio dell'app (va riattivata).
 - Calibrazione e runner di esercizio leggono lo stesso buffer d'ingresso: oggi si escludono per navigazione (la calibrazione si apre solo dalla libreria, dopo che la schermata di esercizio si è chiusa); renderlo garantito dal codice (un solo lettore registrato in AppModel).
 - App: un solo avviso alla volta (uno nuovo sostituisce il precedente); l'audio non si ferma quando l'app va in background (valutare con ToneX sull'iPad).
 - Il test di interfaccia dell'esercizio completo gira solo su iPad; su iPhone solo avvio e importazione.
 
 ## Cose che servono dall'utente
-- [ ] Account sviluppatore Apple e i passi 1–6 di `docs/SETUP_TESTFLIGHT.md` (bundle ID, app, attivazione API, chiave **Admin**, Team ID, tester), poi i 4 secret su GitHub.
+- [ ] Installare l'app gratis con `docs/SETUP_SIDELOAD.md` (Sideloadly + Apple ID normale).
+- [ ] (Facoltativo, quando vorrai TestFlight) Account sviluppatore Apple e i passi 1–6 di `docs/SETUP_TESTFLIGHT.md` (bundle ID, app, attivazione API, chiave **Admin**, Team ID, tester), poi i 4 secret su GitHub.
 - [ ] Prova sull'iPad con `docs/ALPHA1_CHECKLIST.md` (latenza, frase bene/male, file propri .gp/.gp5) e, se possibile, registrazioni diagnostiche dei casi in cui il punteggio sbaglia.
 
 ## Ambiente locale (Windows)
