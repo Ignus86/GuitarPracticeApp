@@ -40,6 +40,8 @@ final class PracticeModel {
     private var outcomes: [Int: NoteOutcome] = [:]
     private var rebuildTask: Task<Void, Never>?
     private var builtBackingRevision = -1
+    /// Settings of the current runner (a debounced rebuild may still be pending when Start is tapped).
+    private var builtSettings: PracticeSettings?
     private var failedBackingRevision = -1
     private var pendingUpdate: Task<Void, Never>?
     private var exporting = false
@@ -76,7 +78,12 @@ final class PracticeModel {
                 return
             }
         }
-        if runner == nil || builtBackingRevision != app.backingRevision { await scheduleRebuild() }
+        if needsRebuild { await scheduleRebuild() }
+    }
+
+    /// The runner does not match the current settings, backing track or audio device.
+    private var needsRebuild: Bool {
+        runner == nil || runnerAudio !== app.audio || builtBackingRevision != app.backingRevision || builtSettings != settings
     }
 
     /// The backing track or its alignment changed (alignment screen closed): prepare it again.
@@ -87,6 +94,7 @@ final class PracticeModel {
 
     /// Leaving the screen: a take in progress is stopped (finished passes are saved), the runner released.
     func close() async {
+        pendingUpdate?.cancel()
         await serially { [weak self] in await self?.closeRunner() }
         mode = .idle
     }
@@ -134,6 +142,7 @@ final class PracticeModel {
         // Settings changed while the backing was prepared: the rebuild queued after this one makes the runner.
         guard built == settings else { return }
         builtBackingRevision = revision
+        builtSettings = built
         hasBacking = backing != nil
         let runner = PracticeRunner(audio: audio, session: session, diagnostics: app.diagnostics, backing: backing)
         let store = app.store
@@ -198,7 +207,10 @@ final class PracticeModel {
     // MARK: - Control
 
     func start() async {
-        if runner == nil || runnerAudio !== app.audio || builtBackingRevision != app.backingRevision { await scheduleRebuild() }
+        if needsRebuild {
+            pendingUpdate?.cancel()
+            await scheduleRebuild()
+        }
         guard let runner else { return }
         do {
             try await runner.start()
@@ -235,7 +247,10 @@ final class PracticeModel {
     }
 
     func listen() async {
-        if runner == nil || builtBackingRevision != app.backingRevision { await scheduleRebuild() }
+        if needsRebuild {
+            pendingUpdate?.cancel()
+            await scheduleRebuild()
+        }
         do {
             try runner?.listen()
         } catch {

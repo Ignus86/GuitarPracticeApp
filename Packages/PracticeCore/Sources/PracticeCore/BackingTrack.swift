@@ -105,19 +105,32 @@ public enum BackingAlignment {
     /// The segment of the backing track for a phrase take.
     ///
     /// Each played bar of the phrase is matched, in order, with its next occurrence in the whole song (as the
-    /// recording plays it), starting from the first time the phrase's first bar is played. Consecutive bars
-    /// that are also consecutive in the recording form one piece.
+    /// recording plays it). Every occurrence of the phrase's first bar is tried as the start and the one giving
+    /// the fewest pieces (fewest jumps in the recording) wins; ties go to the earliest. Consecutive bars that are
+    /// also consecutive in the recording form one piece.
     /// - Parameters:
     ///   - timeline: the phrase timeline at the practised speed (`PracticeSession.timeline`).
     ///   - countInDuration: `PracticeSession.countInDuration` (0 for "Ascolta").
     /// - Returns: nil if the phrase's first bar is never played in the song.
     public static func segment(for track: BackingTrack, song: Song, trackIndex: Int, timeline: Timeline,
                                countInDuration: Double) -> BackingSegment? {
-        guard let first = timeline.bars.first, let whole = songTimeline(song, trackIndex: trackIndex),
-              var next = whole.bars.firstIndex(where: { $0.barIndex == first.barIndex })
-        else { return nil }
+        guard let first = timeline.bars.first, let whole = songTimeline(song, trackIndex: trackIndex) else { return nil }
         let speed = timeline.speed > 0 ? timeline.speed : 1
         let stretch = track.rate * speed
+        var best: [BackingPiece]?
+        for start in whole.bars.indices where whole.bars[start].barIndex == first.barIndex {
+            guard let pieces = pieces(for: track, whole: whole, phrase: timeline, from: start, stretch: stretch) else { continue }
+            if best == nil || pieces.count < best!.count { best = pieces }
+            if pieces.count == 1 { break }
+        }
+        guard let pieces = best, !pieces.isEmpty else { return nil }
+        let lead = max(countInDuration, 0)
+        return BackingSegment(audioStart: pieces[0].audioStart - lead * stretch, stretch: stretch, leadDuration: lead, pieces: pieces)
+    }
+
+    private static func pieces(for track: BackingTrack, whole: Timeline, phrase timeline: Timeline, from start: Int,
+                               stretch: Double) -> [BackingPiece]? {
+        var next = start
         var pieces: [BackingPiece] = []
         for bar in timeline.bars {
             let audio: Double
@@ -135,7 +148,6 @@ public enum BackingAlignment {
                 pieces.append(BackingPiece(audioStart: audio, outputDuration: bar.duration))
             }
         }
-        let lead = max(countInDuration, 0)
-        return BackingSegment(audioStart: pieces[0].audioStart - lead * stretch, stretch: stretch, leadDuration: lead, pieces: pieces)
+        return pieces
     }
 }

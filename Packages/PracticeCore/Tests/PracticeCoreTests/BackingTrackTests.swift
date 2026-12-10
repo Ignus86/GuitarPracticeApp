@@ -58,6 +58,20 @@ struct BackingTrackTests {
         #expect(segment.passDuration == 6)
     }
 
+    @Test func everyStartIsTriedAndTheFewestJumpsWin() throws {
+        // Song: [0 1]x2 2 3 → recording plays 0 1 0 1 2 3. Phrase 1...2 alone plays 1 1 2 (the repeat restarts
+        // at the phrase start). Best match: bar 1 at 2 s, then bar 1 at 6 s followed by bar 2 at 8 s.
+        let bar = Bar(voices: [Voice(beats: [Beat(duration: Duration(.whole), notes: [Note(string: 1, fret: 5)])])])
+        let song = Song(title: "R", masterBars: [MasterBar(isRepeatStart: true), MasterBar(repeatCount: 2), MasterBar(), MasterBar()],
+                        tempoChanges: [TempoChange(barIndex: 0, bpm: 120)],
+                        tracks: [Track(name: "Gtr", bars: [bar, bar, bar, bar])])
+        let timeline = try TimelineBuilder().build(song: song, trackIndex: 0, bars: 1...2, speed: 1)
+        #expect(timeline.bars.map { $0.barIndex } == [1, 1, 2])
+        let segment = try #require(BackingAlignment.segment(for: BackingTrack(fileName: "a"), song: song, trackIndex: 0,
+                                                            timeline: timeline, countInDuration: 0))
+        #expect(segment.pieces == [BackingPiece(audioStart: 2, outputDuration: 2), BackingPiece(audioStart: 6, outputDuration: 4)])
+    }
+
     @Test func twoPointAlignmentGivesTheRate() {
         // Bar 1 at 1 s; a bar 60 tab-seconds later heard at 62.2 s: the recording is 2% slower.
         let rate = BackingTrack.rate(offset: 1, barTabTime: 60, barAudioTime: 62.2)
