@@ -9,7 +9,7 @@ final class PracticeFlowUITests: XCTestCase {
     @MainActor
     func testPhraseIsSavedPractisedAndScored() {
         let app = LaunchUITests.launch()
-        XCTAssertTrue(app.staticTexts["Demo Solo"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(LaunchUITests.text(of: "song.title", in: app).contains("Demo Solo"))
 
         let save = app.buttons["song.savePhrase"].firstMatch
         if !save.isHittable { app.swipeUp() }

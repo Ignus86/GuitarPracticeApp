@@ -47,9 +47,10 @@ struct TabLayoutTests {
 
     @Test func visibleWindow() throws {
         let layout = TabLayout(timeline: try timeline(), stringCount: 6)
-        // Notes that ended more than 1 s before the window start are dropped.
-        #expect(layout.notes(from: 0.9, to: 1.6).map(\.time) == [0, 0.5, 1.0, 1.5])
-        #expect(layout.notes(from: 2.6, to: 3.0).map(\.time) == [1.5, 2.0])
+        // Labels more than `margin` (0.5 s) left of the window are dropped.
+        #expect(layout.notes(from: 0.9, to: 1.6).map(\.time) == [0.5, 1.0, 1.5])
+        #expect(layout.notes(from: 2.6, to: 3.0).isEmpty)
+        #expect(layout.notes(from: 2.4, to: 3.0).map(\.time) == [2.0])
         #expect(layout.notes(from: 10, to: 12).isEmpty)
     }
 }

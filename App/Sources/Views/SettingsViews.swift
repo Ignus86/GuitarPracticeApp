@@ -130,13 +130,13 @@ struct SettingsView: View {
         Form {
             Section {
                 if let report = app.audio?.latency {
-                    LabeledContent("settings.latency.hardware", value: "\(Int((report.displayedRoundTrip * 1000).rounded())) ms")
+                    LabeledContent("settings.latency.hardware", value: String(localized: "unit.ms \(Int((report.displayedRoundTrip * 1000).rounded()))"))
                     LabeledContent("settings.latency.buffer", value: "\(Int((report.ioBufferDuration * report.sampleRate).rounded()))")
                 } else {
                     Text("settings.latency.unknown").foregroundStyle(.secondary)
                 }
                 if let latency = app.settings.latency {
-                    LabeledContent("settings.latency.calibrated", value: "\(Int((latency * 1000).rounded())) ms")
+                    LabeledContent("settings.latency.calibrated", value: String(localized: "unit.ms \(Int((latency * 1000).rounded()))"))
                 } else {
                     Text("settings.latency.notCalibrated").foregroundStyle(.secondary)
                 }

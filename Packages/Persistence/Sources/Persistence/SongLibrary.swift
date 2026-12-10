@@ -24,8 +24,9 @@ public struct SongLibrary: Sendable {
         let base = (fileName as NSString).deletingPathExtension
         let entry = SongEntry(id: UUID().uuidString, title: song.title.isEmpty ? base : song.title,
                               artist: song.artist, importedAt: now(), fileName: fileName)
-        try await store.saveOriginal(data, songID: entry.id, fileExtension: ext)
+        // Song first: if keeping the original fails the song is still usable (no orphan original files).
         try await store.saveSong(song, entry: entry)
+        try await store.saveOriginal(data, songID: entry.id, fileExtension: ext)
         return (entry, song)
     }
 

@@ -7,6 +7,9 @@ import TabModel
 import TabUI
 
 /// State of the practice screen: glue between the screen, `PracticeRunner` (AudioCore) and the store.
+///
+/// The input ring has a single reader: a runner is always closed (its analysis finished) before the next one
+/// is created, and rebuilds are serialised.
 @MainActor
 @Observable
 final class PracticeModel {
@@ -20,7 +23,6 @@ final class PracticeModel {
     private(set) var countInBeatsLeft = 0
     private(set) var currentPass: Int?
     private(set) var results: [PassResult] = []
-    private(set) var pauseReason: AudioEvent?
     private(set) var diagnosticURLs: [URL] = []
     private(set) var isReady = false
 
@@ -28,6 +30,8 @@ final class PracticeModel {
     private var runner: PracticeRunner?
     private var runnerAudio: (any AudioIO)?
     private var outcomes: [Int: NoteOutcome] = [:]
+    private var rebuildTask: Task<Void, Never>?
+    private var exporting = false
 
     init(phrase: Phrase, app: AppModel) {
         self.phrase = phrase
@@ -51,31 +55,53 @@ final class PracticeModel {
 
     // MARK: - Setup
 
-    func load() async {
-        do {
-            song = try await app.library.song(id: phrase.songID)
-        } catch {
-            app.alert = .importFailedGeneric
-            return
+    /// Called every time the screen appears: (re)creates the runner if it was closed.
+    func open() async {
+        if song == nil {
+            do {
+                song = try await app.library.song(id: phrase.songID)
+            } catch {
+                app.alert = .importFailedGeneric
+                return
+            }
         }
-        await rebuild()
+        if runner == nil { await scheduleRebuild() }
     }
 
-    func close() {
-        runner?.close()
-        runner = nil
-        if let runnerAudio { runnerAudio.onEvent = nil }
+    /// Leaving the screen: a take in progress is stopped (finished passes are saved), the runner released.
+    func close() async {
+        await serially { [weak self] in await self?.closeRunner() }
+        mode = .idle
+    }
+
+    private func closeRunner() async {
+        guard let runner else { return }
+        self.runner = nil
+        isReady = false
+        await runner.close()                       // its analysis is over before a new reader can exist
+        runnerAudio?.onEvent = nil
+    }
+
+    private func scheduleRebuild() async {
+        await serially { [weak self] in await self?.rebuild() }
+    }
+
+    /// Runner changes (rebuild, close) run one after another, never interleaved.
+    private func serially(_ operation: @escaping @MainActor () async -> Void) async {
+        let previous = rebuildTask
+        let task = Task { @MainActor in
+            await previous?.value
+            await operation()
+        }
+        rebuildTask = task
+        await task.value
     }
 
     /// A new session/runner for the current settings (settings are fixed for a take).
     private func rebuild() async {
         guard let song, !isRunning else { return }
-        runner?.close()
-        runner = nil
-        guard let audio = await app.audioDevice() else {
-            isReady = false
-            return
-        }
+        await closeRunner()
+        guard let audio = await app.audioDevice(), runner == nil else { return }
         let session: PracticeSession
         do {
             session = try PracticeSession(song: song, phrase: phrase, settings: settings, config: app.config,
@@ -90,6 +116,7 @@ final class PracticeModel {
             Task { try? await store.saveAttempt(pass.attempt) }
         }
         runner.onUpdate = { [weak self] _ in self?.sync() }
+        runner.onModeChange = { [weak self] _ in self?.sync() }
         audio.onEvent = { [weak self] event in
             Task { await self?.handle(event) }
         }
@@ -99,6 +126,7 @@ final class PracticeModel {
         let strings = song.tracks.indices.contains(phrase.trackIndex) ? song.tracks[phrase.trackIndex].stringCount : 6
         layout = TabLayout(timeline: runner.timeline, stringCount: strings)
         outcomes = [:]
+        results = []
         isReady = true
         sync()
     }
@@ -106,13 +134,13 @@ final class PracticeModel {
     func update(_ newSettings: PracticeSettings) {
         guard newSettings != settings, !isRunning else { return }
         settings = newSettings
-        Task { await rebuild() }
+        Task { await scheduleRebuild() }
     }
 
     // MARK: - Control
 
     func start() async {
-        if runner == nil || runnerAudio !== app.audio { await rebuild() }
+        if runner == nil || runnerAudio !== app.audio { await scheduleRebuild() }
         guard let runner else { return }
         do {
             try await runner.start()
@@ -146,7 +174,6 @@ final class PracticeModel {
     func stop() async {
         await runner?.stop()
         sync()
-        await exportDiagnostics()
     }
 
     func listen() {
@@ -178,7 +205,6 @@ final class PracticeModel {
         guard let runner else { return }
         let wasRunning = isRunning
         mode = runner.mode
-        pauseReason = runner.pauseReason
         countInBeatsLeft = runner.snapshot?.countInBeatsLeft ?? 0
         currentPass = runner.snapshot?.currentPass
         results = runner.results
@@ -195,8 +221,10 @@ final class PracticeModel {
     // MARK: - Diagnostics
 
     private func exportDiagnostics() async {
-        guard app.diagnostics, diagnosticURLs.isEmpty, let runner,
-              let files = try? await runner.diagnosticFiles(songID: phrase.songID) else { return }
+        guard app.diagnostics, !exporting, let runner else { return }
+        exporting = true
+        defer { exporting = false }
+        guard let files = try? await runner.diagnosticFiles(songID: phrase.songID) else { return }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("diagnostic-\(UUID().uuidString)")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

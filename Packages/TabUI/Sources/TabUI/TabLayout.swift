@@ -61,7 +61,7 @@ public struct TabLayout: Sendable {
         beats = timeline.clicks.map(\.time)
         notes = timeline.notes.map { note in
             let state: NoteState
-            if !note.isScored && !note.isTieContinuation {
+            if note.skipReason != nil {                       // also continuations of a skipped note
                 state = .skipped
             } else {
                 state = NoteState(outcomes[note.tiedFrom ?? note.id])
@@ -85,12 +85,13 @@ public struct TabLayout: Sendable {
         return text
     }
 
-    /// Notes visible in a window of the phrase (for drawing only what is on screen).
-    public func notes(from start: Double, to end: Double) -> ArraySlice<LaidOutNote> {
+    /// Notes whose label (drawn at `time`) can be on screen between `start` and `end`; `margin` seconds
+    /// of slack on the left for the label width. Notes are sorted by time, so this is a binary search.
+    public func notes(from start: Double, to end: Double, margin: Double = 0.5) -> ArraySlice<LaidOutNote> {
         var lo = 0, hi = notes.count
         while lo < hi {
             let mid = (lo + hi) / 2
-            if notes[mid].time + notes[mid].duration < start - 1 { lo = mid + 1 } else { hi = mid }
+            if notes[mid].time < start - margin { lo = mid + 1 } else { hi = mid }
         }
         var last = lo
         while last < notes.count && notes[last].time <= end { last += 1 }

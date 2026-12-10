@@ -5,6 +5,14 @@ import Scoring
 import TabSynth
 @testable import AudioCore
 
+/// Renders one more second and checks nothing is playing any more.
+@MainActor
+private func isSilentAfter(_ io: FakeAudioIO) -> Bool {
+    let before = io.output.count
+    io.pump(blocks: Int(sr) / io.blockSize)
+    return io.output[before...].allSatisfy { $0 == 0 }
+}
+
 @MainActor
 struct PracticeRunnerTests {
     /// Fake device whose guitar plays the phrase perfectly, starting at the first pass of a take started now.
@@ -35,8 +43,8 @@ struct PracticeRunnerTests {
         #expect(reported.count == 1)
         #expect(reported.first?.result.summary.percentage == 100)
         #expect(runner.outcomes.values.allSatisfy { $0 == .perfect })
-        #expect(io.mixer.gain(for: .metronome) >= 0)
-        runner.close()
+        #expect(isSilentAfter(io))                                            // tracks cleared
+        await runner.close()
     }
 
     @Test func interruptionPausesAndResumeRestartsWithCountIn() async throws {
@@ -56,7 +64,7 @@ struct PracticeRunnerTests {
         #expect(try #require(runner.position(at: io.streamTime)) < 0)          // count-in again
         await runner.stop()
         #expect(runner.mode == .finished)
-        runner.close()
+        await runner.close()
     }
 
     @Test func listenPlaysTheGuideOnceAndEnds() async throws {
@@ -69,7 +77,7 @@ struct PracticeRunnerTests {
         #expect(io.output.contains { abs($0) > 0.01 })                         // the guide was heard
         await runner.update()
         #expect(runner.mode == .idle)
-        runner.close()
+        await runner.close()
     }
 
     @Test func positionLoopsAndStopsAfterTheLastPass() throws {
@@ -96,6 +104,67 @@ struct PracticeRunnerTests {
         let estimate = try await LatencyCalibration.run(on: io, pump: { io.pump(blocks: 16) })
         let latency = try #require(estimate?.latency)
         #expect(abs(latency - 0.03) < 0.006, "\(latency)")
-        #expect(io.mixer.gain(for: .countIn) >= 0)
+        #expect(isSilentAfter(io))                                            // click track cleared
+    }
+
+    @Test func loopReportsEveryPassOnceAndStopDropsTheUnfinishedOne() async throws {
+        let session = try PracticeSession(song: song(), phrase: phrase, settings: PracticeSettings(loop: true), sampleRate: sr)
+        let duration = session.timeline.duration
+        let io = device(for: session, passes: 3)
+        let runner = PracticeRunner(audio: io, session: session, automaticUpdates: false, diagnostics: true)
+        var reported: [Int] = []
+        runner.onPassFinished = { reported.append($0.pass) }
+        try await runner.start()
+        let end = io.earliestScheduleTime(lead: 0) + session.countInDuration + 2.5 * duration
+        while io.streamTime < end {
+            io.pump(blocks: 8)
+            await runner.update()
+        }
+        await runner.stop()
+        #expect(reported == [1, 2])                                             // the third pass was cut short
+        #expect(runner.results.map { $0.pass } == [1, 2])
+        let files = try #require(try await runner.diagnosticFiles(songID: "s"))
+        #expect(!files.wav.isEmpty && !files.json.isEmpty)
+        await runner.close()
+    }
+
+    @Test func listeningEndsByItselfAndReportsTheModeChange() async throws {
+        let session = try PracticeSession(song: song(), phrase: phrase, settings: PracticeSettings(), sampleRate: sr)
+        let io = FakeAudioIO(sampleRate: sr, blockSize: 256)
+        let runner = PracticeRunner(audio: io, session: session, automaticUpdates: false)
+        var modes: [PracticeRunner.Mode] = []
+        runner.onModeChange = { modes.append($0) }
+        try runner.listen()
+        io.pump(blocks: Int((session.countInDuration + session.timeline.duration + 1) * sr / 256))
+        await runner.update()
+        #expect(modes == [.listening, .idle])
+        await runner.close()
+    }
+
+    @Test func aNewTakeCanStartAfterTheFirstAndClosedRunnersStayIdle() async throws {
+        let session = try PracticeSession(song: song(), phrase: phrase, settings: PracticeSettings(), sampleRate: sr)
+        let io = device(for: session)
+        let runner = PracticeRunner(audio: io, session: session, automaticUpdates: false)
+        try await runner.start()
+        await runner.stop()
+        #expect(runner.mode == .finished)
+        try await runner.start()
+        #expect(runner.mode == .practicing)
+        await runner.close()
+        #expect(runner.mode == .finished)
+        try await runner.start()
+        #expect(runner.mode == .finished)                                       // closed: no more reads of the ring
+    }
+
+    @Test func stallStopsTheEngineSoResumeRestartsIt() async throws {
+        let session = try PracticeSession(song: song(), phrase: phrase, settings: PracticeSettings(), sampleRate: sr)
+        let io = device(for: session)
+        let runner = PracticeRunner(audio: io, session: session, automaticUpdates: false)
+        try await runner.start()
+        await runner.handle(.stalled)
+        #expect(!io.isRunning && runner.mode == .paused)
+        try await runner.resume()
+        #expect(io.isRunning && runner.mode == .practicing)
+        await runner.close()
     }
 }

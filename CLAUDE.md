@@ -34,7 +34,9 @@ Pure (must build/test on Linux + Windows; **no** AVFoundation/Accelerate/UIKit/S
 - TabModel (no deps) ← TabImport, Timeline ← TabSynth; PitchDSP, Scoring standalone where possible
 - PracticeCore → TabModel, Timeline, TabSynth, PitchDSP, Scoring (adapters + protocols; defines PracticeStore for Persistence)
 - AudioCore (pure + C11 atomics) → PracticeCore, TabSynth, Timeline, PitchDSP, Scoring: ring buffer, mixer, planner, meter, fake device, calibration, diagnostics
-iOS-only: AudioEngine (→ AudioCore), Persistence (implements protocol from PracticeCore), TabUI, App (→ everything).
+- Persistence (pure, Foundation only) → TabModel, PracticeCore, TabImport: file store + SongLibrary (import, re-import)
+- TabUI → TabModel, Timeline, Scoring: pure layout; SwiftUI view compiled only where SwiftUI exists
+iOS-only: AudioEngine (→ AudioCore), App (→ everything).
 When adding a pure module: add it to the `matrix.package` lists in `.github/workflows/ci.yml`
 and to `packages:` in `project.yml` if the app uses it.
 

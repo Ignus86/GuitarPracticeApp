@@ -11,6 +11,7 @@ struct PracticeView: View {
     @Environment(AppModel.self) private var app
     @State private var model: PracticeModel?
     @State private var showingAudio = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         Group {
@@ -23,13 +24,14 @@ struct PracticeView: View {
         .navigationTitle(phrase.name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            if model == nil {
-                let created = PracticeModel(phrase: phrase, app: app)
-                model = created
-                await created.load()
-            }
+            // Runs at every appearance: the runner is released whenever the screen is left (History, back).
+            let current = model ?? PracticeModel(phrase: phrase, app: app)
+            model = current
+            await current.open()
         }
-        .onDisappear { model?.close() }
+        .onDisappear {
+            if let model { Task { await model.close() } }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { showingAudio = true } label: { Label("practice.audio", systemImage: "slider.horizontal.3") }
@@ -37,6 +39,7 @@ struct PracticeView: View {
             }
             ToolbarItem(placement: .secondaryAction) {
                 NavigationLink(value: Route.history(phrase)) { Label("practice.history", systemImage: "list.bullet") }
+                    .disabled(model?.isRunning ?? false)
             }
         }
         .sheet(isPresented: $showingAudio) {
@@ -47,54 +50,66 @@ struct PracticeView: View {
 
     @ViewBuilder
     private func content(_ model: PracticeModel) -> some View {
+        let compact = sizeClass == .compact
         VStack(spacing: 12) {
-            status(model)
+            if compact {
+                // iPhone: everything stacked.
+                HStack { transport(model); Spacer() }
+                HStack { statusText(model); Spacer(); LevelMeterView(active: model.isRunning).frame(width: 120) }
+            } else {
+                HStack {
+                    transport(model)
+                    Spacer()
+                    statusText(model)
+                    Spacer()
+                    LevelMeterView(active: model.isRunning).frame(width: 160)
+                }
+            }
             if let layout = model.layout {
                 TimelineView(.animation(minimumInterval: 1.0 / 60)) { _ in
-                    ScrollingTabView(layout: layout, position: model.position)
+                    ScrollingTabView(layout: layout, position: model.position, loops: model.settings.loop,
+                                     pixelsPerSecond: compact ? 120 : 160)
                 }
-                .frame(minHeight: 180, maxHeight: 260)
-                .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 12))
+                .frame(minHeight: compact ? 150 : 180, maxHeight: 260)
             }
-            HStack(alignment: .top, spacing: 16) {
-                controls(model)
+            if compact {
                 if let result = model.lastResult {
                     ResultCard(pass: result, allPasses: model.results)
-                        .frame(maxWidth: 360)
+                }
+                controls(model)
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    controls(model)
+                    if let result = model.lastResult {
+                        ResultCard(pass: result, allPasses: model.results)
+                            .frame(maxWidth: 360)
+                    }
                 }
             }
-            Spacer(minLength: 0)
         }
-        .padding()
+        .padding(compact ? 8 : 16)
     }
 
     @ViewBuilder
-    private func status(_ model: PracticeModel) -> some View {
-        HStack {
-            transport(model)
-            Spacer()
-            Group {
-                switch model.mode {
-                case .practicing where model.countInBeatsLeft > 0:
-                    Text("practice.countIn \(model.countInBeatsLeft)")
-                case .practicing:
-                    Text("practice.pass \((model.currentPass ?? 0) + 1)")
-                case .paused:
-                    Text("practice.paused")
-                case .listening:
-                    Text("practice.listening")
-                case .finished:
-                    Text("practice.finished")
-                case .idle:
-                    Text("practice.ready")
-                }
+    private func statusText(_ model: PracticeModel) -> some View {
+        Group {
+            switch model.mode {
+            case .practicing where model.countInBeatsLeft > 0:
+                Text("practice.countIn \(model.countInBeatsLeft)")
+            case .practicing:
+                Text("practice.pass \(model.currentPass ?? 1)")      // already 1-based
+            case .paused:
+                Text("practice.paused")
+            case .listening:
+                Text("practice.listening")
+            case .finished:
+                Text("practice.finished")
+            case .idle:
+                Text("practice.ready")
             }
-            .font(.title3.monospacedDigit())
-            .accessibilityIdentifier("practice.status")
-            Spacer()
-            LevelMeterView()
-                .frame(width: 160)
         }
+        .font(.title3.monospacedDigit())
+        .accessibilityIdentifier("practice.status")
     }
 
     @ViewBuilder
@@ -188,7 +203,7 @@ struct ResultCard: View {
             if allPasses.count > 1 {
                 Divider()
                 ForEach(allPasses, id: \.pass) { p in
-                    Text("result.passScore \(p.pass + 1) \(Int(p.result.summary.percentage.rounded()))")
+                    Text("result.passScore \(p.pass) \(Int(p.result.summary.percentage.rounded()))")
                         .font(.caption.monospacedDigit())
                 }
             }
@@ -203,19 +218,21 @@ struct ResultCard: View {
         GridRow {
             Circle().fill(color).frame(width: 10, height: 10)
             Text(title)
-            Text("\(count)").monospacedDigit()
+            Text(verbatim: "\(count)").monospacedDigit()
         }
     }
 }
 
 /// Input level with "too low" / "clipping" warnings (the detection depends on the right level).
 struct LevelMeterView: View {
+    /// Warnings only while playing (silence between takes is not "too low").
+    var active = true
     @Environment(AppModel.self) private var app
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.1)) { _ in
             let reading = app.audio?.meter.read()
-            let warning = reading.flatMap { app.audio?.meter.warning(for: $0) }
+            let warning = !active ? nil : reading.flatMap { app.audio?.meter.warning(for: $0) }
             VStack(alignment: .leading, spacing: 2) {
                 GeometryReader { geo in
                     let level = CGFloat(max(0, min(1, ((reading?.peakDB ?? -60) + 60) / 60)))

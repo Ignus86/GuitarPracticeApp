@@ -1140,6 +1140,16 @@
           }
         }
       }
+    },
+    "unit.ms %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ms"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

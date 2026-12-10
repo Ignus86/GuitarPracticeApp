@@ -9,23 +9,29 @@ import Timeline
 actor PracticeAnalysis {
     private let session: PracticeSession
     private let input: TimedSampleRing
-    private let recorder: DiagnosticRecorder?
+    private let diagnostics: Bool
+    private var recorder: DiagnosticRecorder?
 
     init(session: sending PracticeSession, input: TimedSampleRing, diagnostics: Bool) {
         self.session = session
         self.input = input
-        recorder = diagnostics ? DiagnosticRecorder(sampleRate: input.sampleRate) : nil
+        self.diagnostics = diagnostics
     }
 
+    /// Starts a take. The diagnostic recording restarts with it, so its clicks and audio share one clock.
     func start(at time: Double) -> PracticeSchedule? {
+        guard session.state == .ready || session.state == .finished else { return nil }
         _ = input.read()                       // audio from before the take is not part of it
+        recorder = diagnostics ? DiagnosticRecorder(sampleRate: input.sampleRate) : nil
         return session.start(at: time)
     }
 
     func pause(at time: Double) { session.pause(at: time) }
 
+    /// Nil unless the session was actually paused (a late call never republishes an old plan).
     func resume(at time: Double) -> PracticeSchedule? {
-        _ = input.read()
+        guard session.state == .paused else { return nil }
+        recorder?.append(input.read())         // keep the recording continuous across the pause
         return session.resume(at: time)
     }
 
@@ -73,7 +79,9 @@ public final class PracticeRunner {
     public let phrase: Phrase
     public let effectiveBPM: Double
     public let countInDuration: Double
-    public private(set) var mode: Mode = .idle
+    public private(set) var mode: Mode = .idle {
+        didSet { if mode != oldValue { onModeChange?(mode) } }
+    }
     public private(set) var snapshot: PracticeSnapshot?
     /// Every finished pass of this runner, in order.
     public private(set) var results: [PassResult] = []
@@ -81,6 +89,8 @@ public final class PracticeRunner {
     public var onPassFinished: ((PassResult) -> Void)?
     /// Called after every update.
     public var onUpdate: ((PracticeSnapshot) -> Void)?
+    /// Called whenever `mode` changes (also when "Ascolta" ends by itself).
+    public var onModeChange: ((Mode) -> Void)?
     /// Set when an audio event paused the take, for the message on screen.
     public private(set) var pauseReason: AudioEvent?
 
@@ -92,6 +102,7 @@ public final class PracticeRunner {
     private var schedule: PracticeSchedule?
     private var schedules: [PracticeSchedule] = []
     private var loop: Task<Void, Never>?
+    private var closed = false
 
     /// - Parameters:
     ///   - automaticUpdates: poll the analysis every `interval` seconds (the app); tests call `update()` themselves.
@@ -118,10 +129,17 @@ public final class PracticeRunner {
         }
     }
 
-    /// Stops the polling loop and clears the mixer. Call when leaving the screen.
-    public func close() {
-        loop?.cancel()
+    /// Ends any take, stops the polling loop and waits for an analysis step in flight, then clears the mixer.
+    /// After it returns this runner never reads the input ring again, so another runner (or the calibration)
+    /// can become its single consumer.
+    public func close() async {
+        await stop()
+        stopListening()
+        closed = true
+        let running = loop
         loop = nil
+        running?.cancel()
+        await running?.value
         clearMixer()
     }
 
@@ -141,10 +159,13 @@ public final class PracticeRunner {
 
     /// Starts a take (count-in first). Starts the audio if needed.
     public func start() async throws {
+        guard !closed else { return }
         if mode == .listening { stopListening() }
         try audio.start()
         guard let plan = await analysis.start(at: startTime) else { return }
         results.removeAll()
+        schedules.removeAll()
+        snapshot = nil
         pauseReason = nil
         mode = .practicing
         publish(plan)
@@ -175,14 +196,14 @@ public final class PracticeRunner {
             return
         }
         clearMixer()
+        mode = .finished                                // first: snapshots still in flight are ignored
         let snap = await analysis.stop(at: audio.streamTime)
-        handle(snap)
-        mode = .finished
+        deliver(snap)
     }
 
     /// "Ascolta": plays the phrase alone with the guide sound, once.
     public func listen() throws {
-        guard mode != .practicing && mode != .paused else { return }
+        guard !closed, mode != .practicing && mode != .paused else { return }
         try audio.start()
         let plan = PracticeSchedule.listen(timeline: timeline, at: startTime, synth: synth)
         schedule = plan
@@ -202,6 +223,11 @@ public final class PracticeRunner {
         switch event {
         case .interrupted, .inputLost, .stalled, .sampleRateChanged, .failed:
             if mode == .listening { stopListening() }
+            // A stalled or failed engine may still look "running": stop it so resume really restarts it.
+            switch event {
+            case .stalled, .failed: audio.stop()
+            default: break
+            }
             await pause(reason: event)
         case .interruptionEnded, .inputRestored, .configurationChanged:
             break                                       // the player resumes with a tap (count-in again)
@@ -214,12 +240,14 @@ public final class PracticeRunner {
     public func update() async {
         audio.mixer.collectRetired()
         if mode == .listening, let end = schedule?.end, audio.streamTime > end + 0.3 { stopListening() }
-        guard mode == .practicing || mode == .paused else { return }
+        guard !closed, mode == .practicing || mode == .paused else { return }
         let snap = await analysis.step(now: audio.streamTime)
-        handle(snap)
+        // The take may have been stopped while the analysis was running: a late snapshot is ignored.
+        guard mode == .practicing || mode == .paused else { return }
+        deliver(snap)
     }
 
-    private func handle(_ snap: PracticeSnapshot) {
+    private func deliver(_ snap: PracticeSnapshot) {
         snapshot = snap
         for pass in snap.newlyFinished {
             results.append(pass)
@@ -308,7 +336,9 @@ public enum LatencyCalibration {
         audio.mixer.set(await analysis.clickTrack(), for: .countIn)
         defer { audio.mixer.set(nil, for: .countIn) }
         let deadline = (clicks.last ?? start) + timeout
-        while audio.streamTime < deadline {
+        // Wall-clock limit too: if the stream clock stops (interruption, unplug) the loop still ends.
+        let wallDeadline = Date().addingTimeInterval((clicks.last ?? start) - start + timeout)
+        while audio.streamTime < deadline && !Task.isCancelled && (pump != nil || Date() < wallDeadline) {
             pump?()
             if await analysis.step() { break }
             if pump == nil { try await Task.sleep(nanoseconds: UInt64(interval * 1e9)) }

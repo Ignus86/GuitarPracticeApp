@@ -26,11 +26,20 @@ final class LaunchUITests: XCTestCase {
         XCTAssertTrue(app.buttons["library.import"].firstMatch.waitForExistence(timeout: 15))
     }
 
+    /// Label + value of an element found by accessibility identifier (a `LabeledContent` row in a Form is one
+    /// combined element, its value may be in `label` or `value` depending on the iOS version).
+    @MainActor
+    static func text(of identifier: String, in app: XCUIApplication) -> String {
+        let element = app.descendants(matching: .any)[identifier].firstMatch
+        guard element.waitForExistence(timeout: 15) else { return "" }
+        return element.label + " " + ((element.value as? String) ?? "")
+    }
+
     @MainActor
     func testImportedSongShowsTitleTuningAndTempo() {
         let app = Self.launch()
-        XCTAssertTrue(app.staticTexts["Demo Solo"].firstMatch.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["E A D G B E"].firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["100"].firstMatch.exists)
+        XCTAssertTrue(Self.text(of: "song.title", in: app).contains("Demo Solo"))
+        XCTAssertTrue(Self.text(of: "song.tuning", in: app).contains("E A D G B E"))
+        XCTAssertTrue(Self.text(of: "song.tempo", in: app).contains("100"))
     }
 }

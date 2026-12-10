@@ -30,7 +30,9 @@ final class AppModel {
     var diagnostics = false
 
     private(set) var audio: (any AudioIO)?
-    private(set) var audioError: AppAlert?
+    @ObservationIgnored private var creatingDevice = false
+    @ObservationIgnored private var deviceWaiters: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var settingsWrite: Task<Void, Never>?
     var realAudio: RealAudioIO? { audio as? RealAudioIO }
 
     init(store: FilePracticeStore, library: SongLibrary, config: PracticeConfig, isUITesting: Bool) {
@@ -57,6 +59,8 @@ final class AppModel {
     func importFile(at url: URL) async {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // Files opened from Share / "Apri in" are copied into Documents/Inbox: remove the copy afterwards.
+        defer { if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) } }
         do {
             let data = try Data(contentsOf: url)
             let imported = try await library.importFile(data, fileName: url.lastPathComponent)
@@ -79,10 +83,12 @@ final class AppModel {
         lastSession = try? await store.lastSession()
     }
 
+    /// Saves in order: each write waits for the previous one, so the last settings always win.
     func saveSettings() {
-        let settings = settings
-        Task {
-            do { try await store.saveAppSettings(settings) } catch { alert = .saveFailed }
+        let settings = settings, store = store, previous = settingsWrite
+        settingsWrite = Task { @MainActor [weak self] in
+            await previous?.value
+            do { try await store.saveAppSettings(settings) } catch { self?.alert = .saveFailed }
         }
     }
 
@@ -98,6 +104,17 @@ final class AppModel {
     /// running in real time with a silent guitar.
     func audioDevice() async -> (any AudioIO)? {
         if let audio { return audio }
+        // Only one device is ever created: callers arriving while it is being set up wait for it.
+        if creatingDevice {
+            await withCheckedContinuation { deviceWaiters.append($0) }
+            return audio
+        }
+        creatingDevice = true
+        defer {
+            creatingDevice = false
+            for waiter in deviceWaiters { waiter.resume() }
+            deviceWaiters.removeAll()
+        }
         if Self.usesFakeAudio {
             // Silent guitar: once its input runs out the fake device delivers silence.
             let fake = FakeAudioIO(sampleRate: 48_000, input: [], blockSize: 256)
