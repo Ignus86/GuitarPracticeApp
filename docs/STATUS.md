@@ -18,6 +18,7 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 | 10 | Workflow TestFlight, SETUP_TESTFLIGHT.md, ALPHA1_CHECKLIST.md | ✅ fatto |
 | 11 | Installazione gratuita: workflow IPA senza firma + SETUP_SIDELOAD.md (Sideloadly) | ✅ fatto |
 | 12 | Base MP3 con allineamento manuale (anticipata dall'Alpha 5 su richiesta dell'utente) | ✅ fatto |
+| 13 | Fix .gp5 reali: traccia batteria (suoni MIDI nel campo tasto) solo ritmo | ✅ fatto |
 
 ## Alpha 1: criteri di "fatto"
 
@@ -44,13 +45,14 @@ Passo 6 (PR #6): PracticeCore — sessione (conteggio, loop, pausa/ripresa, stop
 Passo 5 (PR #5): Scoring (DP a segmenti, finestre, perfetta/anticipo/ritardo/sbagliata/mancata, note in più, bending, live stabile, 34 test) e IntegrationTests (catena Timeline → TabSynth → PitchDSP → Scoring, 15 test: 100% su audio pulito a 48/44,1 kHz, ±20 cent mai sbagliate, ogni errore iniettato classificato correttamente). Revisione fatta, problemi importanti corretti. (Passi 1-4: scheletro, TabModel/TabImport, Timeline, TabSynth/PitchDSP.)
 
 ## Prossimo passo
-Checkpoint Alpha 1: nuovo tag candidato `v0.1.0-alpha1.2` (Alpha 1 + base MP3, `.ipa` nella release) da provare con la checklist, inclusa la sezione 5b. In attesa dell'utente: installazione gratuita (`docs/SETUP_SIDELOAD.md`) e prova sull'iPad con la checklist (vedi sotto). Nel frattempo, senza bisogno dell'utente: rendere garantito dal codice il lettore unico del buffer (calibrazione/esercizio), mostrare la latenza del plugin accanto a quella reale. Dopo la prova: correggere i problemi trovati, con nuovi test dalle registrazioni diagnostiche. Le Alpha 2–5 (roadmap in docs/PROMPT.md) vanno su branch separati e si uniscono solo dopo la prova dell'Alpha 1.
+Checkpoint Alpha 1: nuovo tag candidato `v0.1.0-alpha1.3` (Alpha 1 + base MP3, `.ipa` nella release) da provare con la checklist, inclusa la sezione 5b. In attesa dell'utente: installazione gratuita (`docs/SETUP_SIDELOAD.md`) e prova sull'iPad con la checklist (vedi sotto). Nel frattempo, senza bisogno dell'utente: rendere garantito dal codice il lettore unico del buffer (calibrazione/esercizio), mostrare la latenza del plugin accanto a quella reale. Dopo la prova: correggere i problemi trovati, con nuovi test dalle registrazioni diagnostiche. Le Alpha 2–5 (roadmap in docs/PROMPT.md) vanno su branch separati e si uniscono solo dopo la prova dell'Alpha 1.
 
 ## Problemi aperti
 - Da verificare sull'iPad (checklist Alpha 1): il nodo di lettura del segnale pulito in parallelo a ToneX riceve davvero l'audio; con un cavo di loopback la latenza residua dopo la calibrazione è di pochi ms sia a 128 sia a 256 campioni; formato accettato da ToneX (mono/stereo); comportamento con l'app ToneX aperta in background.
 - Scoring + PitchDSP: verificare con registrazioni vere note sovrapposte e bending; il punteggio a sola altezza non distingue un bending dalla nota d'arrivo suonata dritta.
 - PitchDSP: misurare su iPad il costo reale in release (MPM con due FFT da 4096 ogni 5 ms); se serve, FFT reale o Accelerate tramite `FFTTransform`. Un vibrato che parte proprio sull'attacco può spostare l'altezza misurata della nota: verificare con registrazioni vere (modalità diagnostica).
-- Da verificare con file reali dell'utente (checklist Alpha 1): .gp5 (layout byte per byte), significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.
+- .gp5 reale dell'utente (v5.00, 6 tracce con batteria) letto fino all'ultimo byte dopo il fix della batteria (step 13). .gp3/.gp4 non supportati: l'utente ne ha (richiesta probabile).
+- Da verificare con file reali dell'utente (checklist Alpha 1): significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.
 - La latenza reale mostrata non include il ritardo interno del plugin (`AUAudioUnit.latency` di ToneX): aggiungerlo o mostrarlo accanto.
 - TestFlight: il workflow non è mai stato eseguito con i secret. L'archivio è creato senza firma e firmato solo all'esportazione; se la versione di Xcode del runner non lo permette, piano B in docs/SETUP_TESTFLIGHT.md (registrare l'iPad e firmare in archiviazione).
 - Base: mono (il mixer è mono); tempo costante (una registrazione che accelera o rallenta non si segue); la registrazione deve seguire le ripetizioni come scritte nel file (le frasi dentro una ripetizione prendono le battute giuste dalla registrazione). Time-stretch: attacchi spostati fino a ~20 ms a metà velocità (misurato in CI): verificare a orecchio sull'iPad con un MP3 vero a 100% e 50% (anche il ritardo iniziale degli MP3 tra anteprima e preparazione). Base limitata a 8 minuti per presa (memoria: picco reale 2-3 volte i ~92 MB durante la preparazione; da misurare su iPhone). File audio senza estensione: potrebbero risultare illeggibili. "Segna qui" compensa latenza d'uscita + 50 ms di riflesso. Nessuna velocità o traccia indipendente della base (resto dell'Alpha 5).

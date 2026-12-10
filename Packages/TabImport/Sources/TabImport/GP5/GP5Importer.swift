@@ -225,7 +225,7 @@ struct GP5Reader {
         let stringMask = try reader.u8()
         var notes: [Note] = []
         for string in 1...7 where stringMask & (1 << (7 - string)) != 0 && string <= track.stringCount {
-            var note = try self.note(string: string, lastFret: &lastFret)
+            var note = try self.note(string: string, percussion: track.isPercussion, lastFret: &lastFret)
             if note.techniques.vibrato == nil { note.techniques.vibrato = beatVibrato }
             notes.append(note)
         }
@@ -234,7 +234,8 @@ struct GP5Reader {
 
         let duration = Duration(value, dots: flags & 0x01 != 0 ? 1 : 0, tuplet: tuplet)
         let isRest = status != 1
-        return (Beat(duration: duration, notes: isRest ? [] : notes), tempo, status == 0)
+        // Percussion keeps the rhythm only: its "frets" are drum sounds (MIDI keys), not playable notes.
+        return (Beat(duration: duration, notes: isRest || track.isPercussion ? [] : notes), tempo, status == 0)
     }
 
     private mutating func chord() throws(TabImportError) {
@@ -284,7 +285,7 @@ struct GP5Reader {
 
     // MARK: - Notes
 
-    private mutating func note(string: Int, lastFret: inout [Int]) throws(TabImportError) -> Note {
+    private mutating func note(string: Int, percussion: Bool, lastFret: inout [Int]) throws(TabImportError) -> Note {
         let flags = try reader.u8()
         var t = Techniques()
         t.isGhost = flags & 0x04 != 0
@@ -307,6 +308,7 @@ struct GP5Reader {
         default:
             break
         }
+        if percussion { return Note(string: string, fret: 0, techniques: t) }  // drum sound number, discarded
         guard Track.fretRange.contains(fret) else { throw .invalidContent("fret \(fret) out of range") }
         lastFret[string] = fret
         return Note(string: string, fret: fret, techniques: t)
