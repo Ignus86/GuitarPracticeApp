@@ -1,0 +1,142 @@
+name: TestFlight
+
+# Signs the app and uploads it to TestFlight with an App Store Connect API key (no Mac needed).
+# - manual (Actions > TestFlight > Run workflow)
+# - on a version tag (v0.1.0, v0.1.0-alpha1, ...)
+# - scheduled on the 1st and 15th of each month: uploads again only if the newest usable TestFlight build is
+#   older than 70 days. Builds expire after 90 days; with a check every ~15 days the oldest build is ~86 days,
+#   so it never expires (a monthly check could not guarantee it: see docs/DECISIONS.md).
+# Without the secrets the job only reports what is missing and succeeds (see docs/SETUP_TESTFLIGHT.md).
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  schedule:
+    - cron: '17 6 1,15 * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+env:
+  BUNDLE_ID: io.github.ignus86.guitarpractice
+  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+  APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+jobs:
+  testflight:
+    name: Build and upload
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0          # tags, for the version of manual and scheduled uploads
+
+      - name: Check secrets
+        id: secrets
+        env:
+          HAS_KEY: ${{ secrets.ASC_KEY_P8 != '' }}
+        run: |
+          missing=""
+          [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$APPLE_TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          [ "$HAS_KEY" = "true" ] || missing="$missing ASC_KEY_P8"
+          if [ -n "$missing" ]; then
+            echo "::notice title=TestFlight skipped::Missing secrets:$missing. See docs/SETUP_TESTFLIGHT.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Third-party tools run before the key is ever written to disk. The runner's default Xcode is used.
+      - name: Generate Xcode project
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          xcodebuild -version
+          brew install xcodegen && xcodegen generate
+          plutil -lint scripts/ci/ExportOptions.plist
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            python3 -m pip install --quiet --break-system-packages pyjwt cryptography
+          fi
+
+      - name: Versions
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          # Build number: always increasing (UTC timestamp). Marketing version: from the tag being built, otherwise
+          # from the latest v* tag (so a refresh of main never goes back to an older version), else project.yml.
+          echo "BUILD_NUMBER=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_ENV"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          fi
+          if [ -n "$TAG" ]; then
+            V="${TAG#v}"; V="${V%%-*}"
+          else
+            V=$(sed -nE 's/^ +MARKETING_VERSION: "(.*)"/\1/p' project.yml | head -1)
+          fi
+          if ! echo "$V" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then
+            echo "::error::Invalid version '$V' (tag '$TAG'): use tags like v0.1.0 or v0.1.0-alpha1"; exit 1
+          fi
+          echo "MARKETING_VERSION=$V" >> "$GITHUB_ENV"
+          echo "Version $V, build $(date -u +%Y%m%d%H%M)"
+
+      - name: Write API key (never printed)
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          umask 077
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      - name: Periodic check (build age)
+        id: decide
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          AGE=$(python3 scripts/ci/asc_build_age.py)
+          echo "Newest usable TestFlight build: $AGE days old"
+          if [ "$AGE" -lt 0 ] || [ "$AGE" -gt 70 ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Build is $AGE days old (limit 70): nothing to do."
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The archive is built unsigned: development signing would need a registered device and a new development
+      # certificate at every run. All signing happens at export (cloud-managed distribution certificate).
+      - name: Archive (unsigned)
+        if: steps.decide.outputs.upload == 'true'
+        run: |
+          xcodebuild archive -project GuitarPractice.xcodeproj -scheme GuitarPractice -configuration Release \
+            -destination "generic/platform=iOS" -archivePath build/GuitarPractice.xcarchive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MARKETING_VERSION"
+
+      - name: Sign, export and upload to TestFlight
+        if: steps.decide.outputs.upload == 'true'
+        run: |
+          cp scripts/ci/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath build/GuitarPractice.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "::notice title=Uploaded::Version $MARKETING_VERSION ($BUILD_NUMBER) sent to TestFlight. Processing takes 10-30 minutes."
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/ExportOptions.plist"

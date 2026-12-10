@@ -60,5 +60,6 @@ xcodebuild test "${BASE[@]}" -destination "id=$IPHONE" \
   -retry-tests-on-failure -test-iterations 3 \
   -resultBundlePath build/iPhoneTests.xcresult | $FORMATTER
 
-# Device build (arm64, no signing): the code paths used only on a real iPad must compile.
-xcodebuild build "${BASE[@]}" -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO | $FORMATTER
+# Device build (arm64, Release like TestFlight, no signing): the code paths used only on a real iPad must compile.
+xcodebuild build "${BASE[@]}" -configuration Release -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO | $FORMATTER
+plutil -lint scripts/ci/ExportOptions.plist

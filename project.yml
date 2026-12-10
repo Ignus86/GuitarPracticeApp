@@ -55,6 +55,8 @@ targets:
         UILaunchScreen: {}
         NSMicrophoneUsageDescription: "Serve per ascoltare la chitarra dall'iRig, riconoscere le note che suoni e darti il punteggio. L'audio resta sul dispositivo."
         UIRequiresFullScreen: true
+        # No encryption beyond what iOS provides: no export-compliance question at every upload.
+        ITSAppUsesNonExemptEncryption: false
         # Open .gp / .gp5 from Files and from the Share sheet (copied into the app, then imported).
         LSSupportsOpeningDocumentsInPlace: false
         CFBundleDocumentTypes:
@@ -86,6 +88,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.ignus86.guitarpractice
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
       - package: TabModel
