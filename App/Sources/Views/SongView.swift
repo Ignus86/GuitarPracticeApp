@@ -22,6 +22,7 @@ struct SongView: View {
             if let song {
                 info(song)
                 savedPhrases
+                BackingSection(songID: songID)
                 newPhrase(song)
             } else {
                 ProgressView()

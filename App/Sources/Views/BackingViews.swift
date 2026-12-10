@@ -1,0 +1,286 @@
+import AVFoundation
+import AudioEngine
+import Observation
+import PracticeCore
+import SwiftUI
+import TabModel
+import TabUI
+import UniformTypeIdentifiers
+
+/// Plays the backing file on its own (not through the practice engine) to find bars by ear.
+@MainActor
+@Observable
+final class BackingPreviewPlayer {
+    private var player: AVAudioPlayer?
+    private(set) var isPlaying = false
+    private(set) var time: Double = 0
+    private var ticker: Task<Void, Never>?
+
+    var duration: Double { player?.duration ?? 0 }
+
+    func load(_ url: URL) {
+        player = try? AVAudioPlayer(contentsOf: url)
+        player?.prepareToPlay()
+        time = 0
+    }
+
+    func toggle() { isPlaying ? pause() : play() }
+
+    func play(from start: Double? = nil) {
+        guard let player else { return }
+        if let start { player.currentTime = min(max(start, 0), max(player.duration - 0.05, 0)) }
+        player.play()
+        isPlaying = true
+        ticker?.cancel()
+        ticker = Task { @MainActor [weak self] in
+            while !Task.isCancelled, let self, let p = self.player {
+                self.time = p.currentTime
+                if !p.isPlaying { self.isPlaying = false; return }
+                try? await Task.sleep(nanoseconds: 30_000_000)
+            }
+        }
+    }
+
+    func pause() {
+        player?.pause()
+        isPlaying = false
+        ticker?.cancel()
+        time = player?.currentTime ?? time
+    }
+
+    func seek(_ seconds: Double) {
+        guard let player else { return }
+        player.currentTime = min(max(seconds, 0), player.duration)
+        time = player.currentTime
+    }
+
+    /// Time being heard now (the player clock, read when the user taps "segna").
+    var now: Double { player?.currentTime ?? time }
+
+    func stop() {
+        pause()
+        player = nil
+    }
+}
+
+/// Manual alignment of the backing track with the tab: where bar 1 starts in the recording and, if the
+/// recording is slightly faster or slower than the tab, its tempo ratio (from a second bar marked by ear).
+struct BackingAlignView: View {
+    let songID: String
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var track: BackingTrack?
+    @State private var song: Song?
+    @State private var trackIndex = 0
+    @State private var player = BackingPreviewPlayer()
+    @State private var checkBar = 9
+    @State private var invalidSecondPoint = false
+
+    var body: some View {
+        Form {
+            if let track {
+                playerSection
+                barOneSection(track)
+                tempoSection(track)
+                Section {
+                    Text("backing.align.howToCheck")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("backing.align.title")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("common.done") { dismiss() } }
+        }
+        .task { await load() }
+        .onDisappear { player.stop() }
+        .alert("backing.align.invalid.title", isPresented: $invalidSecondPoint) {
+            Button("common.ok", role: .cancel) {}
+        } message: {
+            Text("backing.align.invalid.message")
+        }
+    }
+
+    // MARK: Sections
+
+    private var playerSection: some View {
+        Section("backing.align.listen") {
+            HStack {
+                Button { player.toggle() } label: {
+                    Label(player.isPlaying ? "backing.pause" : "backing.play",
+                          systemImage: player.isPlaying ? "pause.fill" : "play.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("backing.play")
+                Spacer()
+                Text(verbatim: Self.clock(player.time)).font(.title3.monospacedDigit())
+                    .accessibilityIdentifier("backing.time")
+            }
+            Slider(value: Binding(get: { player.time }, set: { player.seek($0) }), in: 0...max(player.duration, 0.1))
+            HStack {
+                Button("backing.back5") { player.seek(player.time - 5) }
+                Spacer()
+                Button("backing.forward5") { player.seek(player.time + 5) }
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private func barOneSection(_ track: BackingTrack) -> some View {
+        Section {
+            LabeledContent("backing.offset") {
+                Text(verbatim: Self.seconds(track.offset)).monospacedDigit()
+                    .accessibilityIdentifier("backing.offset")
+            }
+            nudges([-0.1, -0.01, 0.01, 0.1]) { delta in change { $0.offset += delta } }
+            Button("backing.markBarOne") {
+                let t = player.now
+                change { $0.offset = t }
+            }
+            .accessibilityIdentifier("backing.markBarOne")
+            Button("backing.playBarOne") { player.play(from: track.offset - 2) }
+            Button("backing.autoStart") {
+                Task {
+                    guard let url = try? await app.store.backingAudioURL(songID: songID),
+                          let found = await FileBackingRenderer.firstSound(in: url) else { return }
+                    change { $0.offset = found }
+                }
+            }
+        } header: {
+            Text("backing.barOne")
+        } footer: {
+            Text("backing.barOne.footer")
+        }
+    }
+
+    private func tempoSection(_ track: BackingTrack) -> some View {
+        let bars = max(song?.masterBars.count ?? 1, 2)
+        return Section {
+            LabeledContent("backing.rate") {
+                Text(verbatim: String(format: "%.1f %%", track.rate * 100)).monospacedDigit()
+                    .accessibilityIdentifier("backing.rate")
+            }
+            nudges([-0.01, -0.001, 0.001, 0.01], percent: true) { delta in change { $0.rate += delta } }
+            Stepper(value: $checkBar, in: 2...bars) { Text("backing.checkBar \(checkBar)") }
+            Button("backing.playCheckBar") {
+                if let t = tabTime(ofBar: checkBar) { player.play(from: track.audioTime(atTabTime: t) - 2) }
+            }
+            Button("backing.markCheckBar") {
+                let heard = player.now
+                guard let t = tabTime(ofBar: checkBar),
+                      let rate = BackingTrack.rate(offset: track.offset, barTabTime: t, barAudioTime: heard)
+                else { invalidSecondPoint = true; return }
+                change { $0.rate = rate }
+            }
+            Button("backing.resetRate") { change { $0.rate = 1 } }
+        } header: {
+            Text("backing.tempo")
+        } footer: {
+            Text("backing.tempo.footer")
+        }
+    }
+
+    private func nudges(_ steps: [Double], percent: Bool = false, apply: @escaping (Double) -> Void) -> some View {
+        HStack {
+            ForEach(steps, id: \.self) { step in
+                Button {
+                    apply(step)
+                } label: {
+                    Text(verbatim: percent ? String(format: "%+.1f%%", step * 100) : String(format: "%+.2f s", step))
+                        .monospacedDigit()
+                }
+                .buttonStyle(.bordered)
+                if step != steps.last { Spacer() }
+            }
+        }
+    }
+
+    // MARK: Logic
+
+    private func load() async {
+        song = try? await app.library.song(id: songID)
+        trackIndex = song?.defaultTrackIndex ?? 0
+        track = await app.backingTrack(songID: songID)
+        if let url = try? await app.store.backingAudioURL(songID: songID) { player.load(url) }
+        checkBar = min(9, max(song?.masterBars.count ?? 2, 2))
+    }
+
+    private func tabTime(ofBar oneBased: Int) -> Double? {
+        guard let song else { return nil }
+        return BackingAlignment.tabTime(ofBar: oneBased - 1, in: song, trackIndex: trackIndex)
+    }
+
+    private func change(_ edit: (inout BackingTrack) -> Void) {
+        guard var updated = track else { return }
+        edit(&updated)
+        updated = updated.validated()
+        track = updated
+        Task { await app.saveBacking(updated, songID: songID) }
+    }
+
+    static func clock(_ t: Double) -> String {
+        let total = max(t, 0)
+        let minutes = Int(total) / 60
+        return String(format: "%d:%05.2f", minutes, total - Double(minutes * 60))
+    }
+
+    static func seconds(_ t: Double) -> String { String(format: "%.2f s", t) }
+}
+
+/// Backing track section of the song screen: import, alignment, removal.
+struct BackingSection: View {
+    let songID: String
+    @Environment(AppModel.self) private var app
+    @State private var track: BackingTrack?
+    @State private var importing = false
+    @State private var busy = false
+    @State private var aligning = false
+    @State private var confirmDelete = false
+
+    var body: some View {
+        Section {
+            if busy {
+                ProgressView()
+            } else if let track {
+                LabeledContent("backing.file", value: track.fileName)
+                    .accessibilityIdentifier("backing.file")
+                Button("backing.align") { aligning = true }
+                    .accessibilityIdentifier("backing.align")
+                Button("backing.replace") { importing = true }
+                Button("backing.remove", role: .destructive) { confirmDelete = true }
+            } else {
+                Button("backing.import") { importing = true }
+                    .accessibilityIdentifier("backing.import")
+            }
+        } header: {
+            Text("backing.title")
+        } footer: {
+            Text("backing.footer")
+        }
+        .task { track = await app.backingTrack(songID: songID) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
+            guard case .success(let url) = result else { return }
+            Task {
+                busy = true
+                if let imported = await app.importBacking(at: url, songID: songID) {
+                    track = imported
+                    aligning = true
+                }
+                busy = false
+            }
+        }
+        .sheet(isPresented: $aligning, onDismiss: { Task { track = await app.backingTrack(songID: songID) } }) {
+            NavigationStack { BackingAlignView(songID: songID) }
+        }
+        .confirmationDialog("backing.remove.title", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("backing.remove", role: .destructive) {
+                Task {
+                    await app.deleteBacking(songID: songID)
+                    track = nil
+                }
+            }
+        }
+    }
+}

@@ -35,6 +35,8 @@ packages:
     path: Packages/TabImport
   Scoring:
     path: Packages/Scoring
+  Timeline:
+    path: Packages/Timeline
 
 targets:
   GuitarPractice:
@@ -100,6 +102,7 @@ targets:
       - package: TabUI
       - package: TabImport
       - package: Scoring
+      - package: Timeline
 
   GuitarPracticeTests:
     type: bundle.unit-test

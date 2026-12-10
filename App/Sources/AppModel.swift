@@ -28,6 +28,8 @@ final class AppModel {
     var resumePhrase: Phrase?
     /// Hidden diagnostic mode (records the clean input of every take).
     var diagnostics = false
+    /// Increases at every change of a backing track: practice screens rebuild their runner when it differs.
+    private(set) var backingRevision = 0
 
     private(set) var audio: (any AudioIO)?
     @ObservationIgnored private var creatingDevice = false
@@ -92,6 +94,56 @@ final class AppModel {
         }
     }
 
+    // MARK: - Backing track
+
+    func backingTrack(songID: String) async -> BackingTrack? {
+        try? await store.backingTrack(songID: songID)
+    }
+
+    /// Imports an audio file as the song's backing track (replacing any previous one). The start of the music
+    /// is the first guess for bar 1; the user refines it in the alignment screen.
+    func importBacking(at url: URL, songID: String) async -> BackingTrack? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            var track = BackingTrack(fileName: url.lastPathComponent)
+            try await store.saveBackingTrack(track, audio: (data, url.pathExtension), songID: songID)
+            guard let stored = try await store.backingAudioURL(songID: songID),
+                  let duration = FileBackingRenderer.duration(of: stored) else {
+                try? await store.deleteBackingTrack(songID: songID)
+                alert = .backingUnreadable
+                return nil
+            }
+            track.duration = duration
+            track.offset = await FileBackingRenderer.firstSound(in: stored) ?? 0
+            try await store.saveBackingTrack(track, audio: nil, songID: songID)
+            backingRevision += 1
+            return track
+        } catch {
+            alert = .saveFailed
+            return nil
+        }
+    }
+
+    func saveBacking(_ track: BackingTrack, songID: String) async {
+        do {
+            try await store.saveBackingTrack(track, audio: nil, songID: songID)
+            backingRevision += 1
+        } catch {
+            alert = .saveFailed
+        }
+    }
+
+    func deleteBacking(songID: String) async {
+        do {
+            try await store.deleteBackingTrack(songID: songID)
+            backingRevision += 1
+        } catch {
+            alert = .saveFailed
+        }
+    }
+
     func remember(phrase: Phrase, settings: PracticeSettings) {
         let session = LastSession(phraseID: phrase.id, settings: settings)
         lastSession = session
@@ -149,7 +201,8 @@ final class AppModel {
     }
 
     private func install(_ device: any AudioIO) {
-        device.setVolumes(guitar: settings.guitarVolume, metronome: settings.metronomeVolume, guide: settings.guideVolume)
+        device.setVolumes(guitar: settings.guitarVolume, metronome: settings.metronomeVolume, guide: settings.guideVolume,
+                               backing: settings.backingVolume)
         audio = device
     }
 
@@ -161,7 +214,8 @@ final class AppModel {
     }
 
     func applyVolumes() {
-        audio?.setVolumes(guitar: settings.guitarVolume, metronome: settings.metronomeVolume, guide: settings.guideVolume)
+        audio?.setVolumes(guitar: settings.guitarVolume, metronome: settings.metronomeVolume, guide: settings.guideVolume,
+                               backing: settings.backingVolume)
         saveSettings()
     }
 
@@ -229,6 +283,8 @@ enum AppAlert: Identifiable, Equatable {
     case pluginFailed
     case audioStalled
     case inputLost
+    case backingUnreadable
+    case backingFailed
 
     var id: String { "\(self)" }
 
@@ -242,6 +298,7 @@ enum AppAlert: Identifiable, Equatable {
         case .pluginMissing, .pluginFailed: "alert.plugin.title"
         case .audioStalled: "alert.stalled.title"
         case .inputLost: "alert.inputLost.title"
+        case .backingUnreadable, .backingFailed: "alert.backing.title"
         }
     }
 
@@ -260,6 +317,8 @@ enum AppAlert: Identifiable, Equatable {
         case .pluginFailed: "alert.plugin.failed"
         case .audioStalled: "alert.stalled.message"
         case .inputLost: "alert.inputLost.message"
+        case .backingUnreadable: "alert.backing.unreadable"
+        case .backingFailed: "alert.backing.failed"
         }
     }
 }
