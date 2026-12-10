@@ -31,12 +31,18 @@ diagnostica (punto 9).
 - [ ] Indicatore di livello: suonando forte non va in rosso ("distorsione"); se va in rosso abbassa il guadagno
       dell'iRig. Suonando piano compare "segnale troppo basso".
 - [ ] Senza ToneX (scegli "Nessuno (pulito)"): senti la chitarra pulita e puoi esercitarti lo stesso.
+- [ ] (Facoltativo) Se ToneX non si carica o non è più installato, all'avvio compare un messaggio che lo spiega e
+      puoi esercitarti in pulito. Non serve disinstallare ToneX per provarlo (perderesti i preset): se ti capita,
+      segnalalo qui.
 
 ## 4. Latenza
 - [ ] Impostazioni → Latenza: è mostrata la **latenza reale** in ms e il buffer (atteso 128 o 256 campioni).
 - [ ] **Calibra la latenza**: suona una corda a vuoto esattamente su ognuno degli 8 click. Compare lo scarto
-      calibrato in ms. Ripeti 2–3 volte: il valore cambia di pochi ms.
-- [ ] Criterio Alpha 1: latenza reale + scarto calibrato **sotto 20 ms**. Annota i valori: ______ ms + ______ ms.
+      calibrato in ms. Ripeti 2–3 volte: il valore resta piccolo (pochi ms, può essere anche negativo) e cambia
+      di poco. Serve a compensare il punteggio, non è una latenza da sommare.
+- [ ] **Criterio Alpha 1**: con ToneX caricato, la **latenza reale (ingresso + uscita)** mostrata nelle
+      impostazioni è **sotto 20 ms**. Annota: ______ ms (buffer ______ campioni). Il valore mostrato non include
+      l'eventuale ritardo interno di ToneX: se in cuffia il ritardo si sente, annotalo.
 - [ ] Suonando, il ritardo tra plettrata e suono in cuffia non disturba.
 
 ## 5. Esercizio
@@ -69,8 +75,9 @@ diagnostica (punto 9).
       impostazioni; un tocco su "Suona" e sei pronto.
 
 ## 9. Modalità diagnostica (per mandarmi registrazioni vere)
-- [ ] Impostazioni → tocca **5 volte** "Versione": compare la sezione Diagnostica, attiva "Registra il segnale pulito".
-- [ ] Fai un esercizio; alla fine compare "Esporta registrazione": condividi i due file (`take.wav`, `take.json`)
+- [ ] Impostazioni → tocca **5 volte** "Versione": la modalità diagnostica si attiva subito e
+      compare la sezione Diagnostica (si spegne con il suo interruttore o chiudendo l'app: va riattivata a ogni avvio).
+- [ ] Fai un esercizio (Suona, poi Stop o fino alla fine); alla fine compare "Esporta registrazione": condividi i due file (`take.wav`, `take.json`)
       via AirDrop/Mail. Con questi file creo nuovi test sui casi in cui il punteggio sbaglia.
 
 ## Esito

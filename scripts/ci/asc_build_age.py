@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Prints the age in days of the newest build of the app on App Store Connect (TestFlight), or -1 if there
-is none. Used by the monthly check of the TestFlight workflow (re-upload when older than 70 days: TestFlight
-builds expire after 90).
+"""Prints the age in days of the newest usable build of the app on App Store Connect (TestFlight: processed
+and not expired), or -1 if there is none. Used by the periodic check of the TestFlight workflow (re-upload when
+older than 70 days; TestFlight builds expire after 90).
 
 Environment: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH (the .p8 file), BUNDLE_ID.
 Needs: pip install pyjwt cryptography. Never prints the key or the token.
@@ -40,7 +40,9 @@ def main() -> int:
     if not apps:
         print("App not found on App Store Connect", file=sys.stderr)
         return 1
-    builds = get("builds", {"filter[app]": apps[0]["id"], "sort": "-uploadedDate", "limit": 1}, auth)["data"]
+    # Builds that failed processing or were expired by hand do not count: the usable one could expire.
+    builds = get("builds", {"filter[app]": apps[0]["id"], "filter[processingState]": "VALID", "filter[expired]": "false",
+                            "sort": "-uploadedDate", "limit": 1}, auth)["data"]
     if not builds:
         print(-1)
         return 0
