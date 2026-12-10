@@ -248,29 +248,37 @@ struct BackingAlignView: View {
     static func seconds(_ t: Double) -> String { t.formatted(.number.precision(.fractionLength(2))) + " s" }
 }
 
+/// State of the backing track on the song screen, shared by the section rows and the screen-level
+/// presentations (sheets and file pickers must hang on the screen, not on a `Section` inside a `Form`).
+@MainActor
+@Observable
+final class BackingSectionState {
+    var track: BackingTrack?
+    var importing = false
+    var busy = false
+    var aligning = false
+    var confirmDelete = false
+}
+
 /// Backing track section of the song screen: import, alignment, removal.
 struct BackingSection: View {
     let songID: String
+    let state: BackingSectionState
     @Environment(AppModel.self) private var app
-    @State private var track: BackingTrack?
-    @State private var importing = false
-    @State private var busy = false
-    @State private var aligning = false
-    @State private var confirmDelete = false
 
     var body: some View {
         Section {
-            if busy {
+            if state.busy {
                 ProgressView()
-            } else if let track {
+            } else if let track = state.track {
                 LabeledContent("backing.file", value: track.fileName)
                     .accessibilityIdentifier("backing.file")
-                Button("backing.align") { aligning = true }
+                Button("backing.align") { state.aligning = true }
                     .accessibilityIdentifier("backing.align")
-                Button("backing.replace") { importing = true }
-                Button("backing.remove", role: .destructive) { confirmDelete = true }
+                Button("backing.replace") { state.importing = true }
+                Button("backing.remove", role: .destructive) { state.confirmDelete = true }
             } else {
-                Button("backing.import") { importing = true }
+                Button("backing.import") { state.importing = true }
                     .accessibilityIdentifier("backing.import")
             }
         } header: {
@@ -278,29 +286,38 @@ struct BackingSection: View {
         } footer: {
             Text("backing.footer")
         }
-        // Reloaded at every backing change (also one finishing after the screen appeared).
-        .task(id: app.backingRevision) { track = await app.backingTrack(songID: songID) }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
-            guard case .success(let url) = result else { return }
-            Task {
-                busy = true
-                if let imported = await app.importBacking(at: url, songID: songID) {
-                    track = imported
-                    aligning = true
-                }
-                busy = false
-            }
-        }
-        .sheet(isPresented: $aligning, onDismiss: { Task { track = await app.backingTrack(songID: songID) } }) {
-            NavigationStack { BackingAlignView(songID: songID) }
-        }
-        .confirmationDialog("backing.remove.title", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("backing.remove", role: .destructive) {
+    }
+}
+
+extension View {
+    /// File picker, alignment sheet and removal confirmation of the backing section, attached to the screen.
+    func backingPresentations(songID: String, state: BackingSectionState, app: AppModel) -> some View {
+        @Bindable var state = state
+        return self
+            // Reloaded at every backing change (also one finishing after the screen appeared).
+            .task(id: app.backingRevision) { state.track = await app.backingTrack(songID: songID) }
+            .fileImporter(isPresented: $state.importing, allowedContentTypes: [.audio]) { result in
+                guard case .success(let url) = result else { return }
                 Task {
-                    await app.deleteBacking(songID: songID)
-                    track = nil
+                    state.busy = true
+                    if let imported = await app.importBacking(at: url, songID: songID) {
+                        state.track = imported
+                        state.aligning = true
+                    }
+                    state.busy = false
                 }
             }
-        }
+            .sheet(isPresented: $state.aligning) {
+                NavigationStack { BackingAlignView(songID: songID) }
+                    .environment(app)
+            }
+            .confirmationDialog("backing.remove.title", isPresented: $state.confirmDelete, titleVisibility: .visible) {
+                Button("backing.remove", role: .destructive) {
+                    Task {
+                        await app.deleteBacking(songID: songID)
+                        state.track = nil
+                    }
+                }
+            }
     }
 }
