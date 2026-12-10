@@ -16,7 +16,7 @@ struct LocalizationTests {
     @Test func everyAlertHasATranslatedTitleAndMessage() {
         let alerts: [AppAlert] = [.importFailed(.unsupportedFormat(fileExtension: "txt")), .importFailed(.noTracks),
                                   .importFailedGeneric, .saveFailed, .microphoneDenied, .pluginMissing, .pluginFailed,
-                                  .audioStalled, .inputLost]
+                                  .audioStalled, .inputLost, .backingUnreadable, .backingFailed, .backingTooLong]
         for alert in alerts {
             let title = String(localized: alert.title), message = String(localized: alert.message)
             #expect(!title.contains("alert.") && !message.contains("alert."), "\(alert)")

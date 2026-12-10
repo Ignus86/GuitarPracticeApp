@@ -61,14 +61,14 @@ actor PracticeAnalysis {
     }
 }
 
-/// Runs a practice take on an `AudioIO`: schedules count-in, metronome and guide on the mixer, feeds the
+/// Runs a practice take on an `AudioIO`: schedules count-in, metronome, guide and backing track on the mixer, feeds the
 /// analysis, reacts to audio events and reports progress. Used by the app's practice screen; testable with
 /// `FakeAudioIO`.
 @MainActor
 public final class PracticeRunner {
     public enum Mode: Sendable, Equatable {
         case idle
-        /// "Ascolta": the guide plays the phrase alone at the chosen speed.
+        /// "Ascolta": the guide (with the backing track and, if on, the metronome) plays the phrase at the chosen speed.
         case listening
         case practicing
         case paused
@@ -99,6 +99,8 @@ public final class PracticeRunner {
     private let analysis: PracticeAnalysis
     private let synth: TabSynthConfig
     private let latency: Double
+    private let listenMetronome: Bool
+    private let backing: PreparedBacking?
     private var schedule: PracticeSchedule?
     private var schedules: [PracticeSchedule] = []
     private var loop: Task<Void, Never>?
@@ -107,8 +109,9 @@ public final class PracticeRunner {
     /// - Parameters:
     ///   - automaticUpdates: poll the analysis every `interval` seconds (the app); tests call `update()` themselves.
     ///   - diagnostics: keep the clean input for the hidden diagnostic mode.
+    ///   - backing: the backing track prepared for this phrase and speed (`BackingPreparer`), if any.
     public init(audio: any AudioIO, session: sending PracticeSession, automaticUpdates: Bool = true,
-                interval: Double = 1.0 / 30, diagnostics: Bool = false) {
+                interval: Double = 1.0 / 30, diagnostics: Bool = false, backing: PreparedBacking? = nil) {
         self.audio = audio
         timeline = session.timeline
         phrase = session.phrase
@@ -116,6 +119,8 @@ public final class PracticeRunner {
         countInDuration = session.countInDuration
         synth = session.config.synth
         latency = session.latency
+        listenMetronome = session.settings.metronome
+        self.backing = backing
         planner = PlaybackPlanner(sampleRate: audio.sampleRate, synth: session.config.synth)
         analysis = PracticeAnalysis(session: session, input: audio.input, diagnostics: diagnostics)
         if automaticUpdates {
@@ -153,6 +158,19 @@ public final class PracticeRunner {
         schedule = plan
         schedules.append(plan)
         planner.apply(plan, to: audio.mixer)
+        applyBacking(plan, lead: true)
+    }
+
+    /// The backing track follows the plan: the lead under the count-in, then the same pass every loop.
+    private func applyBacking(_ plan: PracticeSchedule, lead: Bool) {
+        guard let backing else { return }
+        if lead, plan.countInDuration > 0, backing.lead.count > 0 {
+            audio.mixer.set(ScheduledAudio(start: plan.takeStart, storage: backing.lead), for: .backingLead)
+        } else {
+            audio.mixer.set(nil, for: .backingLead)
+        }
+        audio.mixer.set(ScheduledAudio(start: plan.firstPassStart, storage: backing.pass, period: plan.passDuration,
+                                       repeats: plan.passCount ?? 0), for: .backing)
     }
 
     // MARK: - Control
@@ -201,16 +219,19 @@ public final class PracticeRunner {
         deliver(snap)
     }
 
-    /// "Ascolta": plays the phrase alone with the guide sound, once.
+    /// "Ascolta": plays the phrase once with the guide sound, the backing track and (if on) the metronome.
     public func listen() throws {
         guard !closed, mode != .practicing && mode != .paused else { return }
         try audio.start()
-        let plan = PracticeSchedule.listen(timeline: timeline, at: startTime, synth: synth)
+        let plan = PracticeSchedule.listen(timeline: timeline, at: startTime, metronome: listenMetronome, synth: synth)
         schedule = plan
         clearMixer()
         planner.apply(plan, to: audio.mixer)
+        applyBacking(plan, lead: false)
         mode = .listening
     }
+
+    public var hasBacking: Bool { backing != nil }
 
     public func stopListening() {
         guard mode == .listening else { return }

@@ -10,7 +10,7 @@ public enum StoreSchema {
     typealias Migration = (_ kind: FileKind, _ object: inout [String: Any]) throws -> Void
 
     enum FileKind: String {
-        case manifest, song, attempt
+        case manifest, song, attempt, backing
     }
 
     /// Migration from `version` to `version + 1`. Version 0 = files written before versioning existed

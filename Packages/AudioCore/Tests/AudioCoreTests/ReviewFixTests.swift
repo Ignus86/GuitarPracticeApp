@@ -109,11 +109,12 @@ struct FakeLatencyTests {
         #expect(abs(results.first?.result.summary.meanOffsetMs ?? 99) < 5)
     }
 
-    @Test func volumesSetTheThreeSliders() {
+    @Test func volumesSetEverySlider() {
         let io = FakeAudioIO()
-        io.setVolumes(guitar: 0.7, metronome: 0.3, guide: 0.5)
+        io.setVolumes(guitar: 0.7, metronome: 0.3, guide: 0.5, backing: 0.4)
         #expect(io.guitarVolume == 0.7)
         #expect(io.mixer.gain(for: .countIn) == 0.3 && io.mixer.gain(for: .metronome) == 0.3 && io.mixer.gain(for: .guide) == 0.5)
+        #expect(io.mixer.gain(for: .backingLead) == 0.4 && io.mixer.gain(for: .backing) == 0.4)
     }
 
     @Test func fakeDeviceFromWAVFile() throws {

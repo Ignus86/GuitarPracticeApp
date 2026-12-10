@@ -25,7 +25,8 @@ struct GuitarPracticeApp: App {
     }
 
     /// Launch arguments used by the UI tests: `-uiTesting` (empty library in a temporary folder) and the
-    /// environment variable `UITEST_IMPORT` (path of a file to import, as if opened from Files).
+    /// environment variables `UITEST_IMPORT` (path of a file to import, as if opened from Files) and
+    /// `UITEST_BACKING` (audio file attached to it as backing track).
     private static func makeModel() -> AppModel {
         let arguments = ProcessInfo.processInfo.arguments
         let isUITesting = arguments.contains("-uiTesting")
@@ -57,5 +58,9 @@ struct GuitarPracticeApp: App {
     private func importForUITests() async {
         guard model.isUITesting, let path = ProcessInfo.processInfo.environment["UITEST_IMPORT"] else { return }
         await model.importFile(at: URL(fileURLWithPath: path))
+        // UITEST_BACKING: an audio file attached to the imported song as its backing track.
+        if let backing = ProcessInfo.processInfo.environment["UITEST_BACKING"], let songID = model.openSongID {
+            _ = await model.importBacking(at: URL(fileURLWithPath: backing), songID: songID)
+        }
     }
 }

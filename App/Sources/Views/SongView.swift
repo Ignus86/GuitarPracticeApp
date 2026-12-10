@@ -16,18 +16,21 @@ struct SongView: View {
     @State private var lastBar = 1
     @State private var name = ""
     @State private var phraseToDelete: Phrase?
+    @State private var backing = BackingSectionState()
 
     var body: some View {
         Form {
             if let song {
                 info(song)
                 savedPhrases
+                BackingSection(songID: songID, state: backing)
                 newPhrase(song)
             } else {
                 ProgressView()
             }
         }
         .navigationTitle(entry?.title ?? "")
+        .backingPresentations(songID: songID, state: backing, app: model)
         .task { await load() }
         .confirmationDialog("song.phrase.delete.title",
                             isPresented: Binding(get: { phraseToDelete != nil }, set: { if !$0 { phraseToDelete = nil } }),

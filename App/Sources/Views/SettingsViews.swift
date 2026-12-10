@@ -16,6 +16,7 @@ struct AudioSettingsView: View {
                 volume("audio.guitar", value: $app.settings.guitarVolume)
                 volume("audio.metronome", value: $app.settings.metronomeVolume)
                 volume("audio.guide", value: $app.settings.guideVolume)
+                volume("audio.backing", value: $app.settings.backingVolume)
             }
             PluginSection()
         }
@@ -32,7 +33,7 @@ struct AudioSettingsView: View {
             }
             .onChange(of: value.wrappedValue) { _, _ in
                 app.audio?.setVolumes(guitar: app.settings.guitarVolume, metronome: app.settings.metronomeVolume,
-                                      guide: app.settings.guideVolume)
+                                      guide: app.settings.guideVolume, backing: app.settings.backingVolume)
             }
         }
     }

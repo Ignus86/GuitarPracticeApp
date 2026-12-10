@@ -12,7 +12,9 @@ il segnale pulito (prima di ToneX) e dà un punteggio nota per nota.
   suono guida e "Ascolta" (chitarra sintetica), loop con punteggio per giro.
 - Note verdi (a tempo), gialle (in anticipo/ritardo), rosse (sbagliate/mancate); riepilogo con percentuale,
   scarto medio e battute con più errori; storico dei tentativi.
-- ToneX: scelta del plugin, sua interfaccia per il preset, stato ricordato; tre volumi; indicatore di livello;
+- Base MP3 (o M4A/WAV) per brano, allineata a mano alla tablatura (inizio della battuta 1 e tempo), che segue
+  frase, velocità (senza cambiare intonazione) e loop.
+- ToneX: scelta del plugin, sua interfaccia per il preset, stato ricordato; quattro volumi (chitarra, metronomo, guida, base); indicatore di livello;
   calibrazione della latenza; pausa e ripresa su chiamate e iRig scollegato.
 - Modalità diagnostica nascosta che esporta il segnale pulito per creare nuovi test.
 
@@ -40,7 +42,7 @@ Un pacchetto Swift per modulo in `Packages/`, ognuno con il suo README e i suoi 
 | Scoring | punteggio nota per nota (abbinamento ottimo con programmazione dinamica) |
 | PracticeCore | sessione di esercizio, configurazione, salvataggio (protocollo) |
 | AudioCore | buffer senza lock, mixer, metronomo, motore di esercizio, calibrazione, dispositivo finto |
-| AudioEngine | AVAudioEngine e hosting di ToneX (solo iOS) |
+| AudioEngine | AVAudioEngine, hosting di ToneX, lettura e time-stretch della base (solo iOS) |
 | Persistence | libreria e storico su file JSON con versioni e migrazioni |
 | TabUI | disegno della tablatura che scorre |
 

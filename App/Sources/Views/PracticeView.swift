@@ -11,6 +11,7 @@ struct PracticeView: View {
     @Environment(AppModel.self) private var app
     @State private var model: PracticeModel?
     @State private var showingAudio = false
+    @State private var showingAlignment = false
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
@@ -38,9 +39,16 @@ struct PracticeView: View {
                     .accessibilityIdentifier("practice.audio")
             }
             ToolbarItem(placement: .secondaryAction) {
+                Button { showingAlignment = true } label: { Label("backing.align", systemImage: "metronome") }
+                    .disabled((model?.isRunning ?? true) || !(model?.backingAvailable ?? false))
+            }
+            ToolbarItem(placement: .secondaryAction) {
                 NavigationLink(value: Route.history(phrase)) { Label("practice.history", systemImage: "list.bullet") }
                     .disabled(model?.isRunning ?? false)
             }
+        }
+        .sheet(isPresented: $showingAlignment, onDismiss: { if let model { Task { await model.backingChanged() } } }) {
+            NavigationStack { BackingAlignView(songID: phrase.songID) }
         }
         .sheet(isPresented: $showingAudio) {
             NavigationStack { AudioSettingsView() }
@@ -110,6 +118,14 @@ struct PracticeView: View {
         }
         .font(.title3.monospacedDigit())
         .accessibilityIdentifier("practice.status")
+        .overlay(alignment: .bottom) {
+            if model.preparingBacking {
+                Label("practice.preparingBacking", systemImage: "hourglass")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize()
+                    .offset(y: 18)
+            }
+        }
     }
 
     @ViewBuilder
@@ -133,9 +149,16 @@ struct PracticeView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.isReady)
                     .accessibilityIdentifier("practice.start")
-                Button { model.listen() } label: { Label("practice.listen", systemImage: "ear") }
+                Button { Task { await model.listen() } } label: { Label("practice.listen", systemImage: "ear") }
                     .disabled(!model.isReady)
                     .accessibilityIdentifier("practice.listen")
+            }
+            if model.hasBacking {
+                // Always visible: the phrase plays with the backing track.
+                Image(systemName: "music.note.list")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("practice.backingOn"))
+                    .accessibilityIdentifier("practice.backing")
             }
         }
         .buttonStyle(.bordered)

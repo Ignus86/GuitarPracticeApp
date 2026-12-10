@@ -241,3 +241,78 @@ struct SafetyTests {
         #expect(Date().timeIntervalSince(start) < 10)
     }
 }
+
+struct BackingTrackStoreTests {
+    @Test func backingTrackSurvivesARestartAndAlignmentUpdatesKeepTheAudio() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FilePracticeStore(root: root)
+        try await store.saveSong(song(), entry: entry("song-1"))
+        #expect(try await store.backingTrack(songID: "song-1") == nil)
+        let track = BackingTrack(fileName: "base.mp3", duration: 180, offset: 1.25, rate: 1.01)
+        try await store.saveBackingTrack(track, audio: (Data([1, 2, 3]), "MP3"), songID: "song-1")
+
+        var aligned = track
+        aligned.offset = 1.5
+        try await store.saveBackingTrack(aligned, audio: nil, songID: "song-1")
+
+        let reopened = try FilePracticeStore(root: root)
+        #expect(try await reopened.backingTrack(songID: "song-1") == aligned)
+        let url = try #require(try await reopened.backingAudioURL(songID: "song-1"))
+        #expect(url.pathExtension == "mp3")
+        #expect(try Data(contentsOf: url) == Data([1, 2, 3]))
+    }
+
+    @Test func replacingTheAudioRemovesTheOldFile() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FilePracticeStore(root: root)
+        try await store.saveBackingTrack(BackingTrack(fileName: "a.mp3"), audio: (Data([1]), "mp3"), songID: "s")
+        try await store.saveBackingTrack(BackingTrack(fileName: "b.m4a"), audio: (Data([2]), "m4a"), songID: "s")
+        let files = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("backing").path)
+        #expect(files.count == 2)                                  // info + one audio file
+        #expect(try await store.backingAudioURL(songID: "s")?.pathExtension == "m4a")
+    }
+
+    @Test func alignmentWithoutAudioIsRejected() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FilePracticeStore(root: root)
+        await #expect(throws: StoreError.notFound("s")) {
+            try await store.saveBackingTrack(BackingTrack(fileName: "a.mp3"), audio: nil, songID: "s")
+        }
+    }
+
+    @Test func deletingTheSongOrTheTrackRemovesTheBackingFiles() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FilePracticeStore(root: root)
+        try await store.saveSong(song(), entry: entry("song-1"))
+        try await store.saveBackingTrack(BackingTrack(fileName: "a.mp3"), audio: (Data([1]), "mp3"), songID: "song-1")
+        try await store.deleteSong(id: "song-1")
+        #expect(try await store.backingTrack(songID: "song-1") == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("backing").path).isEmpty)
+
+        try await store.saveBackingTrack(BackingTrack(fileName: "a.mp3"), audio: (Data([1]), "mp3"), songID: "song-2")
+        try await store.deleteBackingTrack(songID: "song-2")
+        #expect(try await store.backingAudioURL(songID: "song-2") == nil)
+    }
+
+    @Test func settingsFromAnOlderVersionGetTheDefaultBackingVolume() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let old = #"{"schemaVersion":1,"value":{"latency":0.004,"guitarVolume":0.5,"metronomeVolume":0.3,"guideVolume":0.2}}"#
+        try Data(old.utf8).write(to: root.appendingPathComponent("settings.json"))
+        let settings = try await FilePracticeStore(root: root).appSettings()
+        #expect(settings.latency == 0.004)
+        #expect(settings.guitarVolume == 0.5)
+        #expect(settings.backingVolume == AppSettings().backingVolume)
+    }
+
+    @Test func outOfRangeAlignmentIsClamped() {
+        let track = BackingTrack(fileName: "a", offset: .nan, rate: 3)
+        #expect(track.offset == 0)
+        #expect(track.rate == BackingTrack.rateRange.upperBound)
+    }
+}

@@ -21,6 +21,46 @@
         }
       }
     },
+    "alert.backing.failed" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile preparare la base per questa frase: puoi esercitarti lo stesso senza."
+          }
+        }
+      }
+    },
+    "alert.backing.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base audio"
+          }
+        }
+      }
+    },
+    "alert.backing.tooLong" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La frase è troppo lunga per preparare la base a questa velocità (massimo 8 minuti): accorciala o aumenta la velocità. Puoi esercitarti lo stesso senza base."
+          }
+        }
+      }
+    },
+    "alert.backing.unreadable" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il file audio non si può leggere. Usa un MP3, M4A, WAV o AIFF senza protezione."
+          }
+        }
+      }
+    },
     "alert.import.damaged" : {
       "localizations" : {
         "it" : {
@@ -211,6 +251,16 @@
         }
       }
     },
+    "audio.backing" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base"
+          }
+        }
+      }
+    },
     "audio.guide" : {
       "localizations" : {
         "it" : {
@@ -247,6 +297,306 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volumi"
+          }
+        }
+      }
+    },
+    "backing.align" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allinea base"
+          }
+        }
+      }
+    },
+    "backing.align.howToCheck" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica fine: apri una frase, attiva il metronomo e premi Ascolta. I clic devono cadere a tempo con la base; se non è così, correggi qui di qualche centesimo di secondo."
+          }
+        }
+      }
+    },
+    "backing.align.invalid.message" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La battuta di controllo deve arrivare almeno un secondo dopo la battuta 1 e il tempo risultante deve stare tra 80% e 125%. Segnala mentre la ascolti."
+          }
+        }
+      }
+    },
+    "backing.align.invalid.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punto non valido"
+          }
+        }
+      }
+    },
+    "backing.align.listen" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolta la base"
+          }
+        }
+      }
+    },
+    "backing.align.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allinea base"
+          }
+        }
+      }
+    },
+    "backing.autoStart" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa l'inizio della musica"
+          }
+        }
+      }
+    },
+    "backing.back5" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "−5 s"
+          }
+        }
+      }
+    },
+    "backing.barOne" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inizio della battuta 1"
+          }
+        }
+      }
+    },
+    "backing.barOne.footer" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fai partire la base e tocca «Segna qui» sul primo tempo della battuta 1 (il ritardo di ascolto è già compensato), oppure metti in pausa, sposta il cursore sul punto esatto e segna. Poi correggi con i pulsanti. Un valore negativo vuol dire che la base parte dopo la battuta 1."
+          }
+        }
+      }
+    },
+    "backing.checkBar %lld" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battuta di controllo: %lld"
+          }
+        }
+      }
+    },
+    "backing.file" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File"
+          }
+        }
+      }
+    },
+    "backing.footer" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una registrazione da sentire mentre suoni (MP3, M4A, WAV, AIFF). Va allineata una volta per brano; funziona meglio con basi a tempo fisso."
+          }
+        }
+      }
+    },
+    "backing.forward5" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+5 s"
+          }
+        }
+      }
+    },
+    "backing.import" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa base…"
+          }
+        }
+      }
+    },
+    "backing.markBarOne" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segna qui l'inizio della battuta 1"
+          }
+        }
+      }
+    },
+    "backing.markCheckBar" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segna qui la battuta di controllo"
+          }
+        }
+      }
+    },
+    "backing.offset" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battuta 1 nella base"
+          }
+        }
+      }
+    },
+    "backing.pause" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausa"
+          }
+        }
+      }
+    },
+    "backing.play" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduci"
+          }
+        }
+      }
+    },
+    "backing.playBarOne" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolta da poco prima della battuta 1"
+          }
+        }
+      }
+    },
+    "backing.playCheckBar" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolta da poco prima della battuta di controllo"
+          }
+        }
+      }
+    },
+    "backing.rate" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durata rispetto alla tablatura"
+          }
+        }
+      }
+    },
+    "backing.remove" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi base"
+          }
+        }
+      }
+    },
+    "backing.remove.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere la base? Frasi e storico restano."
+          }
+        }
+      }
+    },
+    "backing.replace" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sostituisci base…"
+          }
+        }
+      }
+    },
+    "backing.resetRate" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stesso tempo della tablatura (100%)"
+          }
+        }
+      }
+    },
+    "backing.tempo" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo della registrazione"
+          }
+        }
+      }
+    },
+    "backing.tempo.footer" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se la base è a tempo all'inizio ma poi anticipa o ritarda, la registrazione ha un tempo leggermente diverso: ascolta una battuta lontana e segnala, oppure correggi la percentuale (sopra 100% = registrazione più lenta)."
+          }
+        }
+      }
+    },
+    "backing.title" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base (MP3)"
           }
         }
       }
@@ -511,6 +861,16 @@
         }
       }
     },
+    "practice.backingOn" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con la base"
+          }
+        }
+      }
+    },
     "practice.countIn %lld" : {
       "localizations" : {
         "it" : {
@@ -627,6 +987,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In pausa"
+          }
+        }
+      }
+    },
+    "practice.preparingBacking" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparo la base…"
           }
         }
       }

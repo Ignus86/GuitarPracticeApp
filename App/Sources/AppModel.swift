@@ -28,6 +28,9 @@ final class AppModel {
     var resumePhrase: Phrase?
     /// Hidden diagnostic mode (records the clean input of every take).
     var diagnostics = false
+    /// Increases at every change of a backing track: practice screens rebuild their runner when it differs.
+    private(set) var backingRevision = 0
+    @ObservationIgnored private var backingWrite: Task<Void, Never>?
 
     private(set) var audio: (any AudioIO)?
     @ObservationIgnored private var creatingDevice = false
@@ -92,6 +95,72 @@ final class AppModel {
         }
     }
 
+    // MARK: - Backing track
+
+    /// The saved backing track, after any alignment change still being written.
+    func backingTrack(songID: String) async -> BackingTrack? {
+        await backingWrite?.value
+        return try? await store.backingTrack(songID: songID)
+    }
+
+    /// Imports an audio file as the song's backing track (replacing any previous one). The start of the music
+    /// is the first guess for bar 1; the user refines it in the alignment screen.
+    func importBacking(at url: URL, songID: String) async -> BackingTrack? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // Checked on a temporary copy first: a file that cannot be read never replaces a working backing.
+        let ext = url.pathExtension.isEmpty ? "audio" : url.pathExtension
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("backing-" + UUID().uuidString + "." + ext)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let data: Data
+        do {
+            data = try await Task.detached(priority: .userInitiated) {
+                let data = try Data(contentsOf: url)
+                try data.write(to: temp)
+                return data
+            }.value
+        } catch {
+            alert = .backingUnreadable
+            return nil
+        }
+        guard let duration = FileBackingRenderer.duration(of: temp) else {
+            alert = .backingUnreadable
+            return nil
+        }
+        let start = await FileBackingRenderer.firstSound(in: temp) ?? 0
+        let track = BackingTrack(fileName: url.lastPathComponent, duration: duration, offset: start)
+        await backingWrite?.value
+        do {
+            try await store.saveBackingTrack(track, audio: (data, ext), songID: songID)
+            backingRevision += 1
+            return track
+        } catch {
+            alert = .saveFailed
+            return nil
+        }
+    }
+
+    /// Alignment changes are written in order (each waits for the previous one); the revision changes at
+    /// once so a practice screen knows it must prepare the backing again.
+    func saveBacking(_ track: BackingTrack, songID: String) {
+        let store = store, previous = backingWrite
+        backingRevision += 1
+        backingWrite = Task { @MainActor [weak self] in
+            await previous?.value
+            do { try await store.saveBackingTrack(track, audio: nil, songID: songID) } catch { self?.alert = .saveFailed }
+        }
+    }
+
+    func deleteBacking(songID: String) async {
+        await backingWrite?.value
+        do {
+            try await store.deleteBackingTrack(songID: songID)
+            backingRevision += 1
+        } catch {
+            alert = .saveFailed
+        }
+    }
+
     func remember(phrase: Phrase, settings: PracticeSettings) {
         let session = LastSession(phraseID: phrase.id, settings: settings)
         lastSession = session
@@ -149,7 +218,8 @@ final class AppModel {
     }
 
     private func install(_ device: any AudioIO) {
-        device.setVolumes(guitar: settings.guitarVolume, metronome: settings.metronomeVolume, guide: settings.guideVolume)
+        device.setVolumes(guitar: settings.guitarVolume, metronome: settings.metronomeVolume, guide: settings.guideVolume,
+                               backing: settings.backingVolume)
         audio = device
     }
 
@@ -161,7 +231,8 @@ final class AppModel {
     }
 
     func applyVolumes() {
-        audio?.setVolumes(guitar: settings.guitarVolume, metronome: settings.metronomeVolume, guide: settings.guideVolume)
+        audio?.setVolumes(guitar: settings.guitarVolume, metronome: settings.metronomeVolume, guide: settings.guideVolume,
+                               backing: settings.backingVolume)
         saveSettings()
     }
 
@@ -229,6 +300,9 @@ enum AppAlert: Identifiable, Equatable {
     case pluginFailed
     case audioStalled
     case inputLost
+    case backingUnreadable
+    case backingFailed
+    case backingTooLong
 
     var id: String { "\(self)" }
 
@@ -242,6 +316,7 @@ enum AppAlert: Identifiable, Equatable {
         case .pluginMissing, .pluginFailed: "alert.plugin.title"
         case .audioStalled: "alert.stalled.title"
         case .inputLost: "alert.inputLost.title"
+        case .backingUnreadable, .backingFailed, .backingTooLong: "alert.backing.title"
         }
     }
 
@@ -260,6 +335,9 @@ enum AppAlert: Identifiable, Equatable {
         case .pluginFailed: "alert.plugin.failed"
         case .audioStalled: "alert.stalled.message"
         case .inputLost: "alert.inputLost.message"
+        case .backingUnreadable: "alert.backing.unreadable"
+        case .backingFailed: "alert.backing.failed"
+        case .backingTooLong: "alert.backing.tooLong"
         }
     }
 }

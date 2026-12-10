@@ -1,10 +1,12 @@
 import AudioCore
+import AudioEngine
 import Foundation
 import Observation
 import PracticeCore
 import Scoring
 import TabModel
 import TabUI
+import Timeline
 
 /// State of the practice screen: glue between the screen, `PracticeRunner` (AudioCore) and the store.
 ///
@@ -25,12 +27,23 @@ final class PracticeModel {
     private(set) var results: [PassResult] = []
     private(set) var diagnosticURLs: [URL] = []
     private(set) var isReady = false
+    /// The phrase plays with the song's backing track.
+    private(set) var hasBacking = false
+    /// The song has a backing track (even if it could not be prepared): the alignment screen can be opened.
+    private(set) var backingAvailable = false
+    /// The backing track is being prepared for this phrase and speed.
+    private(set) var preparingBacking = false
 
     private var song: Song?
     private var runner: PracticeRunner?
     private var runnerAudio: (any AudioIO)?
     private var outcomes: [Int: NoteOutcome] = [:]
     private var rebuildTask: Task<Void, Never>?
+    private var builtBackingRevision = -1
+    /// Settings of the current runner (a debounced rebuild may still be pending when Start is tapped).
+    private var builtSettings: PracticeSettings?
+    private var failedBackingRevision = -1
+    private var pendingUpdate: Task<Void, Never>?
     private var exporting = false
 
     init(phrase: Phrase, app: AppModel) {
@@ -65,11 +78,23 @@ final class PracticeModel {
                 return
             }
         }
-        if runner == nil { await scheduleRebuild() }
+        if needsRebuild { await scheduleRebuild() }
+    }
+
+    /// The runner does not match the current settings, backing track or audio device.
+    private var needsRebuild: Bool {
+        runner == nil || runnerAudio !== app.audio || builtBackingRevision != app.backingRevision || builtSettings != settings
+    }
+
+    /// The backing track or its alignment changed (alignment screen closed): prepare it again.
+    func backingChanged() async {
+        guard builtBackingRevision != app.backingRevision, !isRunning else { return }
+        await scheduleRebuild()
     }
 
     /// Leaving the screen: a take in progress is stopped (finished passes are saved), the runner released.
     func close() async {
+        pendingUpdate?.cancel()
         await serially { [weak self] in await self?.closeRunner() }
         mode = .idle
     }
@@ -110,7 +135,16 @@ final class PracticeModel {
             app.alert = .importFailedGeneric
             return
         }
-        let runner = PracticeRunner(audio: audio, session: session, diagnostics: app.diagnostics)
+        let revision = app.backingRevision
+        let built = settings
+        let backing = await prepareBacking(song: song, timeline: session.timeline, countIn: session.countInDuration,
+                                           sampleRate: audio.sampleRate)
+        // Settings changed while the backing was prepared: the rebuild queued after this one makes the runner.
+        guard built == settings else { return }
+        builtBackingRevision = revision
+        builtSettings = built
+        hasBacking = backing != nil
+        let runner = PracticeRunner(audio: audio, session: session, diagnostics: app.diagnostics, backing: backing)
         let store = app.store
         runner.onPassFinished = { pass in
             Task { try? await store.saveAttempt(pass.attempt) }
@@ -131,16 +165,52 @@ final class PracticeModel {
         sync()
     }
 
+    /// The song's backing track cut and stretched for this phrase and speed (nil without a backing track).
+    private func prepareBacking(song: Song, timeline: Timeline, countIn: Double, sampleRate: Double) async -> PreparedBacking? {
+        let revision = app.backingRevision
+        guard let track = await app.backingTrack(songID: phrase.songID),
+              let url = try? await app.store.backingAudioURL(songID: phrase.songID)
+        else {
+            backingAvailable = false
+            return nil
+        }
+        backingAvailable = true
+        guard let segment = BackingAlignment.segment(for: track, song: song, trackIndex: phrase.trackIndex, timeline: timeline,
+                                                     countInDuration: countIn)
+        else { return nil }
+        preparingBacking = true
+        defer { preparingBacking = false }
+        do {
+            return try await BackingPreparer.prepare(segment, renderer: FileBackingRenderer(url: url), sampleRate: sampleRate)
+        } catch {
+            // Once per alignment: not again at every speed change.
+            if failedBackingRevision != revision {
+                failedBackingRevision = revision
+                app.alert = (error as? BackingError) == .tooLong ? .backingTooLong : .backingFailed
+            }
+            return nil
+        }
+    }
+
     func update(_ newSettings: PracticeSettings) {
         guard newSettings != settings, !isRunning else { return }
         settings = newSettings
-        Task { await scheduleRebuild() }
+        // Debounced: dragging the speed slider must not queue one backing render per step.
+        pendingUpdate?.cancel()
+        pendingUpdate = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.scheduleRebuild()
+        }
     }
 
     // MARK: - Control
 
     func start() async {
-        if runner == nil || runnerAudio !== app.audio { await scheduleRebuild() }
+        if needsRebuild {
+            pendingUpdate?.cancel()
+            await scheduleRebuild()
+        }
         guard let runner else { return }
         do {
             try await runner.start()
@@ -176,7 +246,11 @@ final class PracticeModel {
         sync()
     }
 
-    func listen() {
+    func listen() async {
+        if needsRebuild {
+            pendingUpdate?.cancel()
+            await scheduleRebuild()
+        }
         do {
             try runner?.listen()
         } catch {
