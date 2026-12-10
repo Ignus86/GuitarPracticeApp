@@ -63,7 +63,6 @@ final class PracticeFlowUITests: XCTestCase {
         waitForExpectations(timeout: 30)                                  // the backing is prepared first
         // The backing was prepared for this phrase (indicator shown only when it will play).
         let backingOn = app.descendants(matching: .any)["practice.backing"].firstMatch
-        for _ in 0..<3 where !backingOn.exists { app.swipeUp() }
         XCTAssertTrue(backingOn.waitForExistence(timeout: 5), "backing prepared")
         start.tap()
         let percentage = app.staticTexts["result.percentage"].firstMatch

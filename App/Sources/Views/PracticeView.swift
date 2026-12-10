@@ -153,6 +153,13 @@ struct PracticeView: View {
                     .disabled(!model.isReady)
                     .accessibilityIdentifier("practice.listen")
             }
+            if model.hasBacking {
+                // Always visible: the phrase plays with the backing track.
+                Image(systemName: "music.note.list")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("practice.backingOn"))
+                    .accessibilityIdentifier("practice.backing")
+            }
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
@@ -179,11 +186,6 @@ struct PracticeView: View {
                 Toggle("practice.guide", isOn: settings.guide)
                 Toggle("practice.loop", isOn: settings.loop)
                     .accessibilityIdentifier("practice.loop")
-                if model.hasBacking {
-                    Label("practice.backingOn", systemImage: "music.note.list")
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("practice.backing")
-                }
             }
             .disabled(model.isRunning)
             if !model.diagnosticURLs.isEmpty {
