@@ -129,15 +129,36 @@ public struct AppSettings: Sendable, Hashable, Codable {
     public var guitarVolume: Float
     public var metronomeVolume: Float
     public var guideVolume: Float
+    /// Volume of the backing track (MP3), 0...1.
+    public var backingVolume: Float
 
     public init(latency: Double? = nil, pluginID: String? = nil, pluginState: Data? = nil,
-                guitarVolume: Float = 1, metronomeVolume: Float = 0.6, guideVolume: Float = 0.6) {
+                guitarVolume: Float = 1, metronomeVolume: Float = 0.6, guideVolume: Float = 0.6,
+                backingVolume: Float = 0.8) {
         self.latency = latency
         self.pluginID = pluginID
         self.pluginState = pluginState
         self.guitarVolume = guitarVolume
         self.metronomeVolume = metronomeVolume
         self.guideVolume = guideVolume
+        self.backingVolume = backingVolume
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case latency, pluginID, pluginState, guitarVolume, metronomeVolume, guideVolume, backingVolume
+    }
+
+    /// Fields added later are optional, so settings saved by an older version still load.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = AppSettings()
+        latency = try c.decodeIfPresent(Double.self, forKey: .latency)
+        pluginID = try c.decodeIfPresent(String.self, forKey: .pluginID)
+        pluginState = try c.decodeIfPresent(Data.self, forKey: .pluginState)
+        guitarVolume = try c.decodeIfPresent(Float.self, forKey: .guitarVolume) ?? defaults.guitarVolume
+        metronomeVolume = try c.decodeIfPresent(Float.self, forKey: .metronomeVolume) ?? defaults.metronomeVolume
+        guideVolume = try c.decodeIfPresent(Float.self, forKey: .guideVolume) ?? defaults.guideVolume
+        backingVolume = try c.decodeIfPresent(Float.self, forKey: .backingVolume) ?? defaults.backingVolume
     }
 }
 
@@ -154,6 +175,13 @@ public protocol PracticeStore: AnyObject, Sendable {
     /// The original imported file, for re-importing with a newer importer.
     func saveOriginal(_ data: Data, songID: String, fileExtension: String) async throws
     func original(songID: String) async throws -> (data: Data, fileExtension: String)?
+
+    /// Backing track of a song: alignment and audio file. `audio` nil keeps the current file (alignment only).
+    func backingTrack(songID: String) async throws -> BackingTrack?
+    /// Local file of the backing audio (read it directly, e.g. with AVAudioFile).
+    func backingAudioURL(songID: String) async throws -> URL?
+    func saveBackingTrack(_ track: BackingTrack, audio: (data: Data, fileExtension: String)?, songID: String) async throws
+    func deleteBackingTrack(songID: String) async throws
 
     func phrases(forSong songID: String) async throws -> [Phrase]
     func phrase(id: UUID) async throws -> Phrase?
@@ -175,6 +203,8 @@ public protocol PracticeStore: AnyObject, Sendable {
 public actor InMemoryPracticeStore: PracticeStore {
     private var songEntries: [String: (Song, SongEntry)] = [:]
     private var originals: [String: (Data, String)] = [:]
+    private var backings: [String: (BackingTrack, URL)] = [:]
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("InMemoryPracticeStore-" + UUID().uuidString)
     private var phraseList: [UUID: Phrase] = [:]
     private var attemptList: [Attempt] = []
     private var last: LastSession?
@@ -193,6 +223,7 @@ public actor InMemoryPracticeStore: PracticeStore {
     public func deleteSong(id: String) {
         songEntries[id] = nil
         originals[id] = nil
+        deleteBackingTrack(songID: id)
         let removed = phraseList.values.filter { $0.songID == id }.map(\.id)
         phraseList = phraseList.filter { $0.value.songID != id }
         attemptList.removeAll { removed.contains($0.phraseID) }
@@ -200,6 +231,25 @@ public actor InMemoryPracticeStore: PracticeStore {
     }
     public func saveOriginal(_ data: Data, songID: String, fileExtension: String) { originals[songID] = (data, fileExtension) }
     public func original(songID: String) -> (data: Data, fileExtension: String)? { originals[songID].map { ($0.0, $0.1) } }
+
+    public func backingTrack(songID: String) -> BackingTrack? { backings[songID]?.0 }
+    public func backingAudioURL(songID: String) -> URL? { backings[songID]?.1 }
+    public func saveBackingTrack(_ track: BackingTrack, audio: (data: Data, fileExtension: String)?, songID: String) throws {
+        var url = backings[songID]?.1
+        if let audio {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            if let old = url { try? FileManager.default.removeItem(at: old) }
+            let file = folder.appendingPathComponent(UUID().uuidString + "." + audio.fileExtension)
+            try audio.data.write(to: file)
+            url = file
+        }
+        guard let url else { throw Failure.notFound }
+        backings[songID] = (track.validated(), url)
+    }
+    public func deleteBackingTrack(songID: String) {
+        if let url = backings[songID]?.1 { try? FileManager.default.removeItem(at: url) }
+        backings[songID] = nil
+    }
 
     public func phrases(forSong songID: String) -> [Phrase] { phraseList.values.filter { $0.songID == songID }.sorted { $0.firstBar < $1.firstBar } }
     public func phrase(id: UUID) -> Phrase? { phraseList[id] }

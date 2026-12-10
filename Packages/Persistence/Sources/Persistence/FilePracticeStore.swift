@@ -9,6 +9,7 @@ import TabModel
 /// - `manifest.json` (+ `manifest.json.bak`, the previous good copy) — songs and phrases
 /// - `songs/<key>.json` — parsed song and its library entry (the library can be rebuilt from these)
 /// - `originals/<key>.<ext>` — the imported files, for re-import
+/// - `backing/<key>.json` + `backing/<key>.<ext>` — backing track alignment and audio
 /// - `attempts/<phraseID>.jsonl` — one attempt per line, appended (a damaged line loses only that attempt)
 /// - `last-session.json`, `settings.json` — small, rewritten often
 ///
@@ -58,7 +59,7 @@ public actor FilePracticeStore: PracticeStore {
     public init(root: URL) throws {
         self.root = root
         let fm = FileManager.default
-        for dir in ["", "songs", "originals", "attempts"] {
+        for dir in ["", "songs", "originals", "attempts", "backing"] {
             try fm.createDirectory(at: root.appendingPathComponent(dir), withIntermediateDirectories: true)
         }
         var warnings: [String] = []
@@ -223,6 +224,53 @@ public actor FilePracticeStore: PracticeStore {
         return (try Data(contentsOf: url), url.pathExtension)
     }
 
+    // MARK: - Backing track
+
+    private var backingDir: URL { root.appendingPathComponent("backing") }
+
+    private func backingInfoURL(_ id: String) throws -> URL {
+        backingDir.appendingPathComponent(try Self.key(id) + ".json")
+    }
+
+    /// Audio files of a song (normally one): same stem as the info file, any other extension.
+    private func backingAudioURLs(_ id: String) throws -> [URL] {
+        let stem = try Self.key(id) + "."
+        return ((try? fileManager.contentsOfDirectory(atPath: backingDir.path)) ?? [])
+            .filter { $0.hasPrefix(stem) && $0 != stem + "json" && !$0.dropFirst(stem.count).contains(".") }
+            .map { backingDir.appendingPathComponent($0) }
+    }
+
+    public func backingTrack(songID: String) throws -> BackingTrack? {
+        guard let data = try? Data(contentsOf: backingInfoURL(songID)),
+              try backingAudioURLs(songID).first != nil else { return nil }
+        return try Self.decodeMigrated(Versioned<BackingTrack>.self, from: data, kind: .manifest).value.validated()
+    }
+
+    public func backingAudioURL(songID: String) throws -> URL? {
+        try backingAudioURLs(songID).first
+    }
+
+    /// Saves the alignment and, when given, replaces the audio file (written before the alignment that refers to it).
+    public func saveBackingTrack(_ track: BackingTrack, audio: (data: Data, fileExtension: String)?, songID: String) throws {
+        try ensureWritable()
+        if let audio {
+            let ext = String(audio.fileExtension.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8))
+            let safe = ext.isEmpty || ext == "json" ? "audio" : ext
+            let target = backingDir.appendingPathComponent(try Self.key(songID) + "." + safe)
+            for old in try backingAudioURLs(songID) where old != target { try? fileManager.removeItem(at: old) }
+            try audio.data.write(to: target, options: .atomic)
+        } else if try backingAudioURLs(songID).isEmpty {
+            throw StoreError.notFound(songID)
+        }
+        try Self.encoder().encode(Versioned(value: track.validated())).write(to: backingInfoURL(songID), options: .atomic)
+    }
+
+    public func deleteBackingTrack(songID: String) throws {
+        try ensureWritable()
+        try? fileManager.removeItem(at: backingInfoURL(songID))
+        for url in try backingAudioURLs(songID) { try? fileManager.removeItem(at: url) }
+    }
+
     /// Removes the song, its phrases and their attempts. The index is updated first, then the files.
     public func deleteSong(id: String) throws {
         let phraseIDs = Set(manifest.phrases.filter { $0.songID == id }.map(\.id))
@@ -233,6 +281,7 @@ public actor FilePracticeStore: PracticeStore {
         if let last = try? lastSession(), phraseIDs.contains(last.phraseID) { try? removeLastSession() }
         try? fileManager.removeItem(at: songURL(id))
         for url in (try? originalURLs(id)) ?? [] { try? fileManager.removeItem(at: url) }
+        try? deleteBackingTrack(songID: id)
         for phrase in phraseIDs { try? fileManager.removeItem(at: attemptsURL(phrase)) }
     }
 
