@@ -252,3 +252,30 @@ struct SeededRandom {
         Double(next() >> 11) / Double(1 << 52) - 1
     }
 }
+
+extension TabSynthConfig {
+    /// Values from an editable file, clamped to safe ranges.
+    public func validated() -> TabSynthConfig {
+        func clamp(_ v: Double, _ lo: Double, _ hi: Double, _ fallback: Double) -> Double {
+            v.isFinite ? min(max(v, lo), hi) : fallback
+        }
+        let d = TabSynthConfig()
+        var c = self
+        c.decaySeconds = clamp(decaySeconds, 0.05, 20, d.decaySeconds)
+        c.palmMuteDecaySeconds = clamp(palmMuteDecaySeconds, 0.01, 5, d.palmMuteDecaySeconds)
+        c.releaseSeconds = clamp(releaseSeconds, 0.001, 1, d.releaseSeconds)
+        c.legatoLevel = clamp(legatoLevel, 0, 1, d.legatoLevel)
+        c.slideFraction = clamp(slideFraction, 0.01, 1, d.slideFraction)
+        c.masterGain = clamp(masterGain, 0, 2, d.masterGain)
+        c.slightVibratoCents = clamp(slightVibratoCents, 0, 200, d.slightVibratoCents)
+        c.wideVibratoCents = clamp(wideVibratoCents, 0, 300, d.wideVibratoCents)
+        c.vibratoRate = clamp(vibratoRate, 0.1, 20, d.vibratoRate)
+        c.deadNoteSeconds = clamp(deadNoteSeconds, 0.001, 0.5, d.deadNoteSeconds)
+        c.velocity = clamp(velocity, 0, 1, d.velocity)
+        c.ghostVelocity = clamp(ghostVelocity, 0, 1, d.ghostVelocity)
+        c.brightness = clamp(brightness, 0.01, 1, d.brightness)
+        c.palmMuteBrightness = clamp(palmMuteBrightness, 0.01, 1, d.palmMuteBrightness)
+        c.legatoBrightness = clamp(legatoBrightness, 0.01, 1, d.legatoBrightness)
+        return c
+    }
+}
