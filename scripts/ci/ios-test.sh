@@ -38,4 +38,6 @@ xcodebuild test \
   -destination "id=$UDID" \
   -derivedDataPath build/DerivedData \
   -resultBundlePath build/TestResults.xcresult \
+  -retry-tests-on-failure -test-iterations 3 \
   | $FORMATTER
+# Failed tests are retried (up to 3 runs): hosted simulators occasionally refuse to launch the app.
