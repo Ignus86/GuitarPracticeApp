@@ -15,7 +15,7 @@
 
 **Algorithm:**
 1. Every hop: flux, level, MPM pitch.
-2. Attack = flux peak above `multiplier × recent mean + delta`, not in silence, at least `minInterOnset` after the previous one, **and** an energy rise (`onsetEnergyRise`) — so vibrato, bends, damping and hammer-ons are not attacks. The time is refined to the sharpest energy rise (32-sample blocks).
+2. Attack = flux peak above `multiplier × recent mean + delta`, not in silence, at least `minInterOnset` after the previous one, **and** an energy rise (`onsetEnergyRise`) — so vibrato, bends, damping and hammer-ons are not attacks. The time is refined to the sharpest rise of high-frequency energy (~0.7 ms blocks), falling back to the flux frame when the rise is weak.
 3. Note pitch = median of confident estimates 25–70 ms after the attack (skips the pick transient and the previous note). A vibrato starting right at the attack can bias it; usually vibrato starts later.
 4. Without an attack, a new pitch stable for 30 ms and ≥ 0.8 semitones from the current note (or from the pending note, so hammer-ons right after a pick are caught) is a new note: `.pitchChange` after an abrupt jump, `.glide` when preceded by intermediate pitches. Short dips below the silence gate keep the current pitch (`pitchHold`).
 5. Times are seconds since the transcriber started (silent history is pre-filled, so a note at 0 s is found); the caller compensates latency.
