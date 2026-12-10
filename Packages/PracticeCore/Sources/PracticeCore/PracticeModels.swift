@@ -107,28 +107,53 @@ public struct SongEntry: Sendable, Hashable, Codable, Identifiable {
     }
 }
 
-/// What the app reopens at launch: "one tap and play".
+/// What the app reopens at launch: "one tap and play" on the last phrase with the same settings.
 public struct LastSession: Sendable, Hashable, Codable {
     public var phraseID: UUID
     public var settings: PracticeSettings
-    /// Measured round-trip latency, seconds (from the calibration).
-    public var latency: Double
 
-    public init(phraseID: UUID, settings: PracticeSettings, latency: Double) {
+    public init(phraseID: UUID, settings: PracticeSettings) {
         self.phraseID = phraseID
         self.settings = settings
+    }
+}
+
+/// App-wide settings that survive any library change: calibration, plugin and its preset, volumes.
+public struct AppSettings: Sendable, Hashable, Codable {
+    /// Residual latency measured by the calibration, seconds (nil = never calibrated).
+    public var latency: Double?
+    /// Effect plugin in use (e.g. ToneX) and its saved state (preset).
+    public var pluginID: String?
+    public var pluginState: Data?
+    /// Monitoring volumes, 0...1.
+    public var guitarVolume: Float
+    public var metronomeVolume: Float
+    public var guideVolume: Float
+
+    public init(latency: Double? = nil, pluginID: String? = nil, pluginState: Data? = nil,
+                guitarVolume: Float = 1, metronomeVolume: Float = 0.6, guideVolume: Float = 0.6) {
         self.latency = latency
+        self.pluginID = pluginID
+        self.pluginState = pluginState
+        self.guitarVolume = guitarVolume
+        self.metronomeVolume = metronomeVolume
+        self.guideVolume = guideVolume
     }
 }
 
 /// Everything the app keeps between launches. Implemented by the Persistence module (which owns the
 /// on-disk format and its schema version/migrations); PracticeCore only defines the contract.
 /// Calls are async so the implementation can run on its own actor, never on the audio or analysis thread.
+/// Song identifiers are created by the app on import (a UUID string is recommended).
+/// Deleting a phrase also deletes its attempts; the app asks for confirmation first.
 public protocol PracticeStore: AnyObject, Sendable {
     func songs() async throws -> [SongEntry]
     func song(id: String) async throws -> Song
     func saveSong(_ song: Song, entry: SongEntry) async throws
     func deleteSong(id: String) async throws
+    /// The original imported file, for re-importing with a newer importer.
+    func saveOriginal(_ data: Data, songID: String, fileExtension: String) async throws
+    func original(songID: String) async throws -> (data: Data, fileExtension: String)?
 
     func phrases(forSong songID: String) async throws -> [Phrase]
     func phrase(id: UUID) async throws -> Phrase?
@@ -137,17 +162,23 @@ public protocol PracticeStore: AnyObject, Sendable {
 
     func saveAttempt(_ attempt: Attempt) async throws
     func attempts(forPhrase phraseID: UUID) async throws -> [Attempt]
+    /// Every attempt of every phrase of a song (charts, CSV export).
+    func attempts(forSong songID: String) async throws -> [Attempt]
 
     func lastSession() async throws -> LastSession?
     func saveLastSession(_ session: LastSession) async throws
+    func appSettings() async throws -> AppSettings
+    func saveAppSettings(_ settings: AppSettings) async throws
 }
 
 /// In-memory store for tests and previews.
 public actor InMemoryPracticeStore: PracticeStore {
     private var songEntries: [String: (Song, SongEntry)] = [:]
+    private var originals: [String: (Data, String)] = [:]
     private var phraseList: [UUID: Phrase] = [:]
     private var attemptList: [Attempt] = []
     private var last: LastSession?
+    private var settings = AppSettings()
 
     public init() {}
 
@@ -161,19 +192,32 @@ public actor InMemoryPracticeStore: PracticeStore {
     public func saveSong(_ song: Song, entry: SongEntry) { songEntries[entry.id] = (song, entry) }
     public func deleteSong(id: String) {
         songEntries[id] = nil
+        originals[id] = nil
+        let removed = phraseList.values.filter { $0.songID == id }.map(\.id)
         phraseList = phraseList.filter { $0.value.songID != id }
+        attemptList.removeAll { removed.contains($0.phraseID) }
+        if let last, removed.contains(last.phraseID) { self.last = nil }
     }
+    public func saveOriginal(_ data: Data, songID: String, fileExtension: String) { originals[songID] = (data, fileExtension) }
+    public func original(songID: String) -> (data: Data, fileExtension: String)? { originals[songID].map { ($0.0, $0.1) } }
 
     public func phrases(forSong songID: String) -> [Phrase] { phraseList.values.filter { $0.songID == songID }.sorted { $0.firstBar < $1.firstBar } }
     public func phrase(id: UUID) -> Phrase? { phraseList[id] }
     public func savePhrase(_ phrase: Phrase) { phraseList[phrase.id] = phrase }
-    public func deletePhrase(id: UUID) { phraseList[id] = nil }
+    public func deletePhrase(id: UUID) {
+        phraseList[id] = nil
+        attemptList.removeAll { $0.phraseID == id }
+        if last?.phraseID == id { last = nil }
+    }
 
     public func saveAttempt(_ attempt: Attempt) { attemptList.append(attempt) }
     public func attempts(forPhrase phraseID: UUID) -> [Attempt] { attemptList.filter { $0.phraseID == phraseID }.sorted { $0.date < $1.date } }
+    public func attempts(forSong songID: String) -> [Attempt] { attemptList.filter { $0.songID == songID }.sorted { $0.date < $1.date } }
 
     public func lastSession() -> LastSession? { last }
     public func saveLastSession(_ session: LastSession) { last = session }
+    public func appSettings() -> AppSettings { settings }
+    public func saveAppSettings(_ settings: AppSettings) { self.settings = settings }
 }
 
 public enum PracticeError: Error, Equatable, Sendable {
