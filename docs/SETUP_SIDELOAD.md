@@ -7,7 +7,8 @@ dell'installazione.
 **Limiti** (imposti da Apple agli Apple ID gratuiti):
 - L'app **smette di aprirsi dopo 7 giorni**: va reinstallata dal PC (stesso procedimento). I dati dell'app
   (libreria, frasi, storico, impostazioni) restano, purché non la elimini dall'iPad.
-- Al massimo 3 app installate così contemporaneamente, e un numero limitato di nuove app a settimana.
+- Al massimo 3 app installate così contemporaneamente, e al massimo 10 nuovi identificativi di app (App ID) ogni
+  7 giorni per Apple ID. Reinstallare la stessa app non ne consuma di nuovi.
 - Ogni aggiornamento passa dal PC.
 
 ## 1. Scaricare l'app (`.ipa`)
@@ -21,9 +22,14 @@ Il workflow **IPA** di GitHub Actions la prepara da solo, senza firma:
 
 ## 2. Preparare il PC (una volta sola)
 
-1. Installa **iTunes** e **iCloud** nella versione dal sito Apple (non quella del Microsoft Store), se Sideloadly lo
-   chiede: servono i driver per parlare con l'iPad.
-2. Installa **Sideloadly** da `sideloadly.io` (gratuito).
+1. **iTunes e iCloud, versioni scaricate dal sito Apple (obbligatorio)**: servono i driver per parlare con l'iPad, e
+   Sideloadly **non** funziona con le versioni del Microsoft Store.
+   - Prima disinstalla (Impostazioni di Windows → App) eventuali iTunes, iCloud e "Dispositivi Apple" presi dallo
+     Store.
+   - Poi installa iTunes da `https://www.apple.com/itunes/download/win64` e iCloud con i link "non-Microsoft Store"
+     indicati nella pagina di download di `sideloadly.io` (i link normali del sito Apple su Windows 11 aprono lo
+     Store).
+2. Installa **Sideloadly** da `sideloadly.io` (gratuito). Scaricalo solo da lì.
 3. Collega l'iPad col cavo, sbloccalo e tocca **Autorizza** quando chiede di fidarsi del computer.
 
 ## 3. Installare
@@ -33,19 +39,29 @@ Il workflow **IPA** di GitHub Actions la prepara da solo, senza firma:
 3. In "Apple account" scrivi il tuo Apple ID, poi **Start**. Inserisci la password quando la chiede (e il codice
    a due fattori). Sideloadly usa le credenziali solo per farsi dare da Apple il certificato gratuito.
    Consiglio: se ti preoccupa, usa un Apple ID secondario creato apposta.
+   **Non** attivare nelle opzioni avanzate il cambio di bundle ID: verrebbe installata un'app separata, senza i
+   tuoi dati, che occupa un altro dei 3 posti.
 4. Attendi "Done".
 
 ## 4. Sull'iPad (solo la prima volta)
 
+Se apri l'app prima di questi passi vedrai "Modalità sviluppatore richiesta" o "Sviluppatore non autorizzato": è
+normale.
+
 1. **Modalità sviluppatore**: Impostazioni → Privacy e sicurezza → Modalità sviluppatore → attiva → l'iPad si
-   riavvia → conferma "Attiva". (L'opzione compare solo dopo aver installato la prima app così.)
-2. **Fidati dello sviluppatore**: Impostazioni → Generali → VPN e gestione dispositivi → sotto "App sviluppatore"
-   tocca il tuo Apple ID → **Autorizza**.
+   riavvia → dopo il riavvio conferma "Attiva" e inserisci il codice dell'iPad. (L'opzione compare solo dopo aver
+   installato la prima app così.)
+2. **Fidati dello sviluppatore** (serve la connessione a internet): Impostazioni → Generali → VPN e gestione
+   dispositivi → sotto "App sviluppatore" tocca il tuo Apple ID → **Autorizza**.
 3. Apri **Guitar Practice**.
 
 ## Ogni 7 giorni (o per aggiornare)
 
 Ripeti il punto 3 con il file `.ipa` più recente. Non eliminare l'app dall'iPad prima: così i dati restano.
+
+Per non dimenticarlo, Sideloadly può rinnovare da solo la firma via Wi-Fi quando il PC è acceso e l'iPad è sulla
+stessa rete (opzione di aggiornamento automatico nella sua finestra): utile per non far scadere l'app a metà
+della checklist.
 
 ## Problemi comuni
 

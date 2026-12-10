@@ -50,7 +50,8 @@ L'app (`App/`) assembla i moduli. I moduli puri si compilano e si testano anche 
 
 Il progetto Xcode è generato con [XcodeGen](https://github.com/yonaskolb/XcodeGen) da `project.yml` e non è nel
 repository. Tutto ciò che richiede macOS gira su GitHub Actions: `ci.yml` (moduli su Linux e Windows, app su
-simulatore iPad e iPhone, build per dispositivo) `ipa.yml` (`.ipa` senza firma da installare gratis) e `testflight.yml` (firma e caricamento su TestFlight).
+simulatore iPad e iPhone, build per dispositivo), `ipa.yml` (`.ipa` senza firma da installare gratis) e
+`testflight.yml` (firma e caricamento su TestFlight).
 
 ```sh
 cd Packages/Scoring && swift test        # un modulo puro, su qualunque sistema
