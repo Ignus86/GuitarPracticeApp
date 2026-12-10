@@ -11,18 +11,22 @@ public struct PitchFrame: Sendable, Hashable {
     public var levelDB: Double
 }
 
-/// A note found in the input.
+/// An event found in the input.
+///
+/// Contract for Scoring:
+/// - `.attack`: a picked note. `midi == nil` means an unpitched attack (muted strum, pick or string noise):
+///   it is a timing event without a pitch.
+/// - `.pitchChange`: a new note without a pick (hammer-on, pull-off, fast legato slide).
+/// - `.glide`: the pitch moved continuously to a new value (bend, bend release, slow slide). It is evidence
+///   that a target pitch was reached, **never** a new or extra note.
 public struct DetectedNote: Sendable, Hashable {
     public enum Kind: String, Sendable, Hashable, Codable {
-        /// A picked attack (spectral-flux onset).
-        case attack
-        /// A clear, stable pitch change without attack (hammer-on, pull-off, legato slide).
-        case pitchChange
+        case attack, pitchChange, glide
     }
 
-    /// Onset time, seconds since the transcriber started.
+    /// Event time, seconds since the transcriber started.
     public var time: Double
-    /// Median fractional MIDI pitch shortly after the onset; nil if no reliable pitch (e.g. muted strum).
+    /// Median fractional MIDI pitch (nil if no reliable pitch).
     public var midi: Double?
     public var clarity: Double
     public var kind: Kind
@@ -35,6 +39,9 @@ public struct Transcription: Sendable {
 }
 
 /// Streaming note detection: feed blocks of clean (pre-effects) samples, get notes as they are confirmed.
+///
+/// Latency: a picked note is reported ~`pitchEnd` + half the pitch window after its attack (~90 ms),
+/// a legato note ~`pitchChangeStable` + the pitch window after the change. Times are exact, only late.
 /// Runs on the analysis thread (allocates); never on the real-time audio thread.
 public final class NoteTranscriber {
     public let sampleRate: Double
@@ -45,9 +52,9 @@ public final class NoteTranscriber {
     private let flux: SpectralFlux
     private let maxHistory: Int
 
-    /// Recent audio; `samples[0]` is absolute sample `bufferStart`.
-    private var samples: [Float] = []
-    private var bufferStart = 0
+    /// Recent audio; `samples[0]` is absolute sample `bufferStart` (negative at start: zero history).
+    private var samples: [Float]
+    private var bufferStart: Int
     private var nextFrameEnd: Int
 
     private var fluxHistory: [Double] = []
@@ -55,20 +62,32 @@ public final class NoteTranscriber {
     private var beforeLastFlux: Double = 0
     private var lastOnsetTime = -Double.infinity
 
-    private var pending: (time: Double, kind: DetectedNote.Kind, midis: [Double], clarities: [Double])?
+    private struct Pitched {
+        let time: Double
+        let midi: Double
+        let clarity: Double
+    }
+
+    private var pending: (time: Double, frames: [Pitched])?
     private var currentPitch: Double?
-    private var changeRun: [(time: Double, midi: Double, clarity: Double)] = []
+    private var silentSince: Double?
+    private var changeRun: [Pitched] = []
+    private var intermediateFrames = 0
 
     public init(sampleRate: Double, config: PitchDSPConfig = PitchDSPConfig(), fftFactory: FFTFactory = RadixTwoFFT.factory) {
         precondition(sampleRate >= 8_000 && sampleRate <= 192_000, "Unsupported sample rate")
+        let config = config.validated()
         self.sampleRate = sampleRate
         self.config = config
         hopSize = max(1, Int((config.hop * sampleRate).rounded()))
         pitch = MPMPitchDetector(sampleRate: sampleRate, config: config, fftFactory: fftFactory)
         flux = SpectralFlux(sampleRate: sampleRate, config: config, fftFactory: fftFactory)
         let longest = max(pitch.windowSize, flux.windowSize)
-        maxHistory = 2 * longest + 2 * hopSize
-        nextFrameEnd = longest
+        maxHistory = 2 * longest + 2 * hopSize + Int(config.energyBefore * sampleRate)
+        // Silent history before the first sample, so a note at time 0 is analysed like any other.
+        samples = [Float](repeating: 0, count: longest)
+        bufferStart = -longest
+        nextFrameEnd = hopSize
     }
 
     /// Feeds samples; returns the notes and pitch frames confirmed by this block.
@@ -81,7 +100,6 @@ public final class NoteTranscriber {
             analyzeFrame(endingAt: nextFrameEnd, notes: &notes, frames: &frames)
             nextFrameEnd += hopSize
         }
-        // Keep only what the windows and onset refinement can still need.
         let keepFrom = nextFrameEnd - maxHistory
         if keepFrom - bufferStart > maxHistory {
             samples.removeFirst(keepFrom - bufferStart)
@@ -93,13 +111,14 @@ public final class NoteTranscriber {
     /// Emits a note still waiting for its pitch window (call at the end of a take).
     public func flush() -> [DetectedNote] {
         var notes: [DetectedNote] = []
-        emitPending(into: &notes)
+        emitPending(before: nil, into: &notes)
         return notes
     }
 
     /// Whole-buffer convenience for tests and offline analysis.
-    public static func transcribe(_ samples: [Float], sampleRate: Double, config: PitchDSPConfig = PitchDSPConfig()) -> Transcription {
-        let transcriber = NoteTranscriber(sampleRate: sampleRate, config: config)
+    public static func transcribe(_ samples: [Float], sampleRate: Double, config: PitchDSPConfig = PitchDSPConfig(),
+                                  fftFactory: FFTFactory = RadixTwoFFT.factory) -> Transcription {
+        let transcriber = NoteTranscriber(sampleRate: sampleRate, config: config, fftFactory: fftFactory)
         var result = Transcription(notes: [], frames: [])
         let block = 512
         var start = 0
@@ -110,7 +129,8 @@ public final class NoteTranscriber {
             start += block
         }
         // Pad with silence so the last note's pitch window completes.
-        let tail = transcriber.process([Float](repeating: 0, count: Int(config.pitchEnd * sampleRate) + transcriber.pitch.windowSize))
+        let padding = Int((transcriber.config.pitchEnd + transcriber.config.pitchWindow) * sampleRate)
+        let tail = transcriber.process([Float](repeating: 0, count: padding))
         result.notes += tail.notes + transcriber.flush()
         result.frames += tail.frames
         return result
@@ -128,128 +148,187 @@ public final class NoteTranscriber {
         let level = Self.levelDB(onsetFrame)
         let loud = level > config.silenceDB
 
-        // Onset: frame k-1 is a peak of the flux and above the adaptive threshold.
-        let f = flux.flux(onsetFrame)
-        if let last = lastFlux {
-            let mean = fluxHistory.isEmpty ? 0 : fluxHistory.reduce(0, +) / Double(fluxHistory.count)
-            let isPeak = last.value > beforeLastFlux && last.value >= f
-            let threshold = config.onsetMultiplier * mean + config.onsetDelta
-            if isPeak && last.loud && last.value > threshold {
-                let candidateTime = refineOnset(frameEnd: last.end)
-                if candidateTime - lastOnsetTime >= config.minInterOnset,
-                   energyRises(at: Int((candidateTime * sampleRate).rounded()), availableUntil: end) {
-                    emitPending(into: &notes)
-                    pending = (candidateTime, .attack, [], [])
-                    lastOnsetTime = candidateTime
-                    changeRun.removeAll()
-                }
-            }
-            beforeLastFlux = last.value
-            fluxHistory.append(last.value)
-            let historyFrames = max(1, Int(config.onsetHistory / config.hop))
-            if fluxHistory.count > historyFrames { fluxHistory.removeFirst(fluxHistory.count - historyFrames) }
-        }
-        lastFlux = (f, end, loud)
+        detectAttack(currentFlux: flux.flux(onsetFrame), end: end, loud: loud, notes: &notes)
 
-        // Pitch.
         let frameTime = (Double(end) - Double(pitch.windowSize) / 2) / sampleRate
         var frame = PitchFrame(time: frameTime, midi: nil, clarity: 0, levelDB: level)
         if loud, let estimate = pitch.estimate(slice(endingAt: end, length: pitch.windowSize)) {
             frame.clarity = estimate.clarity
             if estimate.clarity >= config.clarityThreshold,
-               estimate.frequency >= config.minFrequency * 0.97, estimate.frequency <= config.maxFrequency * 1.03 {
+               estimate.frequency >= config.minFrequency * (1 - config.rangeMargin), estimate.frequency <= config.maxFrequency * (1 + config.rangeMargin) {
                 frame.midi = estimate.midi
             }
         }
         frames.append(frame)
-        if !loud { currentPitch = nil; changeRun.removeAll() }
+
+        if loud {
+            silentSince = nil
+        } else {
+            silentSince = silentSince ?? frameTime
+            if let since = silentSince, frameTime - since > config.pitchHold { currentPitch = nil }
+        }
         track(frame, notes: &notes)
     }
 
-    /// Collects the pitch of a pending note, then watches for legato pitch changes.
-    private func track(_ frame: PitchFrame, notes: inout [DetectedNote]) {
-        if var p = pending {
-            if frame.time >= p.time + config.pitchStart, frame.time <= p.time + config.pitchEnd, let midi = frame.midi {
-                p.midis.append(midi)
-                p.clarities.append(frame.clarity)
-                pending = p
+    /// Attack = flux peak above the adaptive threshold, confirmed by a high-frequency energy rise.
+    private func detectAttack(currentFlux f: Double, end: Int, loud: Bool, notes: inout [DetectedNote]) {
+        defer { lastFlux = (f, end, loud) }
+        guard let last = lastFlux else { return }
+        let mean = fluxHistory.isEmpty ? 0 : fluxHistory.reduce(0, +) / Double(fluxHistory.count)
+        let isPeak = last.value > beforeLastFlux && last.value >= f
+        if isPeak && last.loud && last.value > config.onsetMultiplier * mean + config.onsetDelta {
+            let time = refineOnset(frameEnd: last.end)
+            if time - lastOnsetTime >= config.minInterOnset,
+               energyRises(at: Int((time * sampleRate).rounded()), availableUntil: end) {
+                emitPending(before: nil, into: &notes)
+                pending = (time, [])
+                lastOnsetTime = time
+                changeRun.removeAll()
+                intermediateFrames = 0
             }
-            if frame.time > p.time + config.pitchEnd { emitPending(into: &notes) }
-            return
         }
-        guard let midi = frame.midi else { return }
-        if let current = currentPitch, abs(midi - current) < config.pitchChangeSemitones {
-            changeRun.removeAll()
-            return
-        }
-        if let first = changeRun.first, abs(midi - Self.median(changeRun.map(\.midi))) >= 0.5 {
-            _ = first
-            changeRun.removeAll()
-        }
-        changeRun.append((frame.time, midi, frame.clarity))
-        if let first = changeRun.first, let last = changeRun.last, last.time - first.time >= config.pitchChangeStable {
-            let note = DetectedNote(
-                time: first.time - Double(pitch.windowSize) / sampleRate / 4,
-                midi: Self.median(changeRun.map(\.midi)),
-                clarity: changeRun.map(\.clarity).reduce(0, +) / Double(changeRun.count),
-                kind: .pitchChange
-            )
-            notes.append(note)
-            currentPitch = note.midi
-            changeRun.removeAll()
-        }
+        beforeLastFlux = last.value
+        fluxHistory.append(last.value)
+        let historyFrames = max(1, Int((config.onsetHistory / config.hop).rounded()))
+        if fluxHistory.count > historyFrames { fluxHistory.removeFirst(fluxHistory.count - historyFrames) }
     }
 
-    private func emitPending(into notes: inout [DetectedNote]) {
+    /// Pitch of the pending note, then legato changes and glides against the current pitch.
+    private func track(_ frame: PitchFrame, notes: inout [DetectedNote]) {
+        if let p = pending, frame.time > p.time + config.pitchEnd {
+            emitPending(before: nil, into: &notes)
+        }
+        guard let midi = frame.midi else {
+            changeRun.removeAll()
+            return
+        }
+        let current = Pitched(time: frame.time, midi: midi, clarity: frame.clarity)
+
+        // Reference: the pending note once it has two estimates, else the last confirmed pitch.
+        var reference = currentPitch
+        if var p = pending, frame.time >= p.time + config.pitchStart {
+            if p.frames.count < 2 {
+                p.frames.append(current)
+                pending = p
+                return
+            }
+            reference = Self.median(p.frames.map(\.midi))
+        } else if pending != nil {
+            return    // still inside the pick transient
+        }
+
+        if let reference, abs(midi - reference) < config.sameNoteTolerance {
+            changeRun.removeAll()
+            intermediateFrames = 0
+            if var p = pending { p.frames.append(current); pending = p }
+            return
+        }
+        if let reference, abs(midi - reference) < config.pitchChangeSemitones {
+            // Between the note and a change: vibrato, or the middle of a bend or slide.
+            intermediateFrames += 1 + changeRun.count
+            changeRun.removeAll()
+            return
+        }
+        if !changeRun.isEmpty, abs(midi - Self.median(changeRun.map(\.midi))) >= config.stableTolerance {
+            intermediateFrames += changeRun.count
+            changeRun.removeAll()
+        }
+        changeRun.append(current)
+
+        guard let first = changeRun.first, let last = changeRun.last, last.time - first.time >= config.pitchChangeStable else { return }
+        let kind: DetectedNote.Kind = intermediateFrames >= config.glideFrames ? .glide : .pitchChange
+        emitPending(before: first.time, into: &notes)
+        let note = DetectedNote(
+            // The run starts once the window is mostly on the new pitch: step back a quarter window.
+            time: first.time - config.pitchWindow / 4,
+            midi: Self.median(changeRun.map(\.midi)),
+            clarity: changeRun.map(\.clarity).reduce(0, +) / Double(changeRun.count),
+            kind: kind
+        )
+        notes.append(note)
+        currentPitch = note.midi
+        changeRun.removeAll()
+        intermediateFrames = 0
+    }
+
+    /// Emits the pending note using frames before `cutoff` (the start of a legato change), if any.
+    private func emitPending(before cutoff: Double?, into notes: inout [DetectedNote]) {
         guard let p = pending else { return }
-        let midi = p.midis.isEmpty ? nil : Self.median(p.midis)
-        let clarity = p.clarities.isEmpty ? 0 : p.clarities.reduce(0, +) / Double(p.clarities.count)
-        notes.append(DetectedNote(time: p.time, midi: midi, clarity: clarity, kind: p.kind))
-        if midi != nil { currentPitch = midi }
+        let usable = p.frames.filter { cutoff == nil || $0.time < cutoff! }
+        let midi = usable.isEmpty ? nil : Self.median(usable.map(\.midi))
+        let clarity = usable.isEmpty ? 0 : usable.map(\.clarity).reduce(0, +) / Double(usable.count)
+        pending = nil
+        // The stream starting on background noise looks like an unpitched attack: ignore it.
+        if midi == nil && p.time < config.onsetWindow { return }
+        notes.append(DetectedNote(time: p.time, midi: midi, clarity: clarity, kind: .attack))
+        if let midi { currentPitch = midi }
         pending = nil
     }
 
-    /// Sharpest energy rise near the detection frame, in 32-sample blocks (a few ms precision).
-    private func refineOnset(frameEnd: Int) -> Double {
-        let block = 32
-        let regionStart = max(bufferStart, frameEnd - flux.windowSize - hopSize)
-        let regionEnd = frameEnd
-        let fallback = Double(frameEnd - flux.windowSize / 2) / sampleRate
-        guard regionEnd - regionStart >= block * 6 else { return fallback }
+    // MARK: - Attack timing
 
-        var energies: [Double] = []
-        var b = regionStart
-        while b + block <= regionEnd {
-            var e = 0.0
-            for i in b..<(b + block) { let v = Double(samples[i - bufferStart]); e += v * v }
-            energies.append(e)
-            b += block
+    /// Energy of the second difference (pick transients are high-frequency; sustained low notes are not).
+    private func highFrequencyEnergy(_ from: Int, _ to: Int) -> Double? {
+        let a = max(from, bufferStart + 2), b = min(to, bufferStart + samples.count)
+        guard b - a >= 8 else { return nil }
+        var sum = 0.0
+        for i in a..<b {
+            let j = i - bufferStart
+            let d = Double(samples[j]) - 2 * Double(samples[j - 1]) + Double(samples[j - 2])
+            sum += d * d
         }
-        let maxEnergy = energies.max() ?? 0
-        guard maxEnergy > 0 else { return fallback }
-        var bestRatio = 0.0
-        var bestBlock = -1
-        for j in 4..<energies.count where energies[j] > 0.1 * maxEnergy {
-            let before = energies[(j - 4)..<j].reduce(0, +) / 4
-            let ratio = energies[j] / (before + 1e-9 * maxEnergy + 1e-12)
-            if ratio > bestRatio { bestRatio = ratio; bestBlock = j }
-        }
-        guard bestBlock >= 0 else { return fallback }
-        return Double(regionStart + bestBlock * block) / sampleRate
+        return sum / Double(b - a)
     }
 
-    /// True when the 10 ms after `sample` carry clearly more energy than the 20 ms before it.
+    /// Plain energy (mean square).
+    private func broadbandEnergy(_ from: Int, _ to: Int) -> Double? {
+        let a = max(from, bufferStart), b = min(to, bufferStart + samples.count)
+        guard b - a >= 8 else { return nil }
+        var sum = 0.0
+        for i in a..<b { let v = Double(samples[i - bufferStart]); sum += v * v }
+        return sum / Double(b - a)
+    }
+
+    /// True when the energy just after `sample` clearly exceeds the energy just before, either in the
+    /// high frequencies (pick transient, works over ringing strings) or overall (low notes after high ones).
     private func energyRises(at sample: Int, availableUntil end: Int) -> Bool {
-        func meanSquare(_ from: Int, _ to: Int) -> Double? {
-            let a = max(from, bufferStart), b = min(to, end)
-            guard b - a >= 32 else { return nil }
-            var sum = 0.0
-            for i in a..<b { let v = Double(samples[i - bufferStart]); sum += v * v }
-            return sum / Double(b - a)
+        // Windows of at least one (after) and two (before) periods of the lowest note: shorter windows follow
+        // the waveform phase (or beating harmonics) of low notes instead of their level.
+        let period = 1 / config.minFrequency
+        let afterLength = max(config.energyAfter, period)
+        let beforeLength = max(config.energyBefore, 2 * period)
+        let measures: [(Int, Int) -> Double?] = [highFrequencyEnergy, broadbandEnergy]
+        for measure in measures {
+            let afterEnd = min(sample + Int(afterLength * sampleRate), end)
+            guard let after = measure(sample, afterEnd) else { continue }
+            let before = measure(sample - Int(beforeLength * sampleRate), sample) ?? 0
+            if after > config.onsetEnergyRise * before + 1e-14 { return true }
         }
-        guard let after = meanSquare(sample, sample + Int(0.010 * sampleRate)) else { return true }
-        let before = meanSquare(sample - Int(0.020 * sampleRate), sample) ?? 0
-        return after > config.onsetEnergyRise * before + 1e-12
+        return false
+    }
+
+    /// Sharpest rise of high-frequency energy near the detection frame; falls back to the frame time.
+    private func refineOnset(frameEnd: Int) -> Double {
+        let block = max(4, Int((config.refineBlock * sampleRate).rounded()))
+        let baseline = config.refineBaselineBlocks
+        let regionStart = max(bufferStart + 2, frameEnd - flux.windowSize - hopSize - baseline * block)
+        let fallback = Double(frameEnd - flux.windowSize / 2) / sampleRate
+        var energies: [Double] = []
+        var b = regionStart
+        while b + block <= frameEnd {
+            energies.append(highFrequencyEnergy(b, b + block) ?? 0)
+            b += block
+        }
+        guard energies.count > baseline, let maxEnergy = energies.max(), maxEnergy > 0 else { return fallback }
+        var bestRatio = 0.0
+        var bestBlock = -1
+        for j in baseline..<energies.count where energies[j] > 0.1 * maxEnergy {
+            let before = energies[(j - baseline)..<j].reduce(0, +) / Double(baseline)
+            let ratio = energies[j] / (before + 1e-6 * maxEnergy + 1e-15)
+            if ratio > bestRatio { bestRatio = ratio; bestBlock = j }
+        }
+        guard bestBlock >= 0, bestRatio >= config.refineMinRatio else { return fallback }
+        return Double(regionStart + bestBlock * block) / sampleRate
     }
 
     static func levelDB(_ x: ArraySlice<Float>) -> Double {

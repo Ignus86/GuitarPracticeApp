@@ -13,11 +13,13 @@ public final class SpectralFlux {
     /// Only the guitar band counts (fewer noise-only bins, more weight to low notes).
     private let lowBin: Int
     private let highBin: Int
+    private let compression: Double
 
     public init(sampleRate: Double, config: PitchDSPConfig, fftFactory: FFTFactory = RadixTwoFFT.factory) {
         let size = max(Int(config.onsetWindow * sampleRate), 64).nextPowerOfTwo
         windowSize = size
         let binWidth = sampleRate / Double(size)
+        compression = config.fluxCompression
         lowBin = max(1, Int(config.fluxLowFrequency / binWidth))
         highBin = max(lowBin + 1, min(size / 2, Int(config.fluxHighFrequency / binWidth)))
         fft = fftFactory(size)
@@ -41,7 +43,7 @@ public final class SpectralFlux {
         var sum = 0.0
         for bin in lowBin..<highBin {
             let magnitude = (real[bin] * real[bin] + imag[bin] * imag[bin]).squareRoot() * norm
-            let compressed = Float(log1p(Double(10_000 * magnitude)))
+            let compressed = Float(log1p(compression * Double(magnitude)))
             if hasPrevious { sum += Double(max(0, compressed - previous[bin])) }
             previous[bin] = compressed
         }

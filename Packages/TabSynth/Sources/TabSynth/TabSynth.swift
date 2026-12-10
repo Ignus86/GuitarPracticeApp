@@ -15,15 +15,40 @@ public struct TabSynthConfig: Sendable, Hashable, Codable {
     public var slideFraction: Double
     /// Output gain applied to the mix.
     public var masterGain: Double
+    /// Vibrato depth in cents (slight / wide) and rate in Hz.
+    public var slightVibratoCents: Double
+    public var wideVibratoCents: Double
+    public var vibratoRate: Double
+    /// Length of a dead (muted) note's noise burst, seconds.
+    public var deadNoteSeconds: Double
+    /// Velocity of picked and ghost notes (0...1).
+    public var velocity: Double
+    public var ghostVelocity: Double
+    /// Excitation brightness (0...1, lowpass of the noise burst) for picked, palm-muted and legato notes.
+    public var brightness: Double
+    public var palmMuteBrightness: Double
+    public var legatoBrightness: Double
 
     public init(decaySeconds: Double = 3, palmMuteDecaySeconds: Double = 0.18, releaseSeconds: Double = 0.03,
-                legatoLevel: Double = 0.35, slideFraction: Double = 0.4, masterGain: Double = 0.5) {
+                legatoLevel: Double = 0.35, slideFraction: Double = 0.4, masterGain: Double = 0.5,
+                slightVibratoCents: Double = 25, wideVibratoCents: Double = 60, vibratoRate: Double = 5.5,
+                deadNoteSeconds: Double = 0.04, velocity: Double = 0.8, ghostVelocity: Double = 0.35,
+                brightness: Double = 0.8, palmMuteBrightness: Double = 0.4, legatoBrightness: Double = 0.3) {
         self.decaySeconds = decaySeconds
         self.palmMuteDecaySeconds = palmMuteDecaySeconds
         self.releaseSeconds = releaseSeconds
         self.legatoLevel = legatoLevel
         self.slideFraction = slideFraction
         self.masterGain = masterGain
+        self.slightVibratoCents = slightVibratoCents
+        self.wideVibratoCents = wideVibratoCents
+        self.vibratoRate = vibratoRate
+        self.deadNoteSeconds = deadNoteSeconds
+        self.velocity = velocity
+        self.ghostVelocity = ghostVelocity
+        self.brightness = brightness
+        self.palmMuteBrightness = palmMuteBrightness
+        self.legatoBrightness = legatoBrightness
     }
 }
 
@@ -47,12 +72,11 @@ public struct TabSynth: Sendable {
 
         let sorted = notes.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
         for (i, note) in sorted.enumerated() where note.time.isFinite && note.pitch.isFinite {
-            // A later note on the same string stops this one (unless it lets ring).
-            var stop = note.time + max(note.duration, 0)
-            if !note.letRing, let next = sorted[(i + 1)...].first(where: { $0.string == note.string && $0.time >= note.time }) {
+            // Let ring: not damped at the end of its duration. A later note on the same string always stops it.
+            var stop = note.time + (note.letRing ? config.decaySeconds : max(note.duration, 0))
+            if let next = sorted[(i + 1)...].first(where: { $0.string == note.string && $0.time > note.time }) {
                 stop = min(stop, next.time)
             }
-            if note.letRing { stop = note.time + config.decaySeconds }
             renderNote(note, stop: stop, into: &output, random: &random)
         }
 
@@ -81,7 +105,7 @@ public struct TabSynth: Sendable {
 
         let level = Float(note.velocity * config.masterGain * (note.isLegato ? config.legatoLevel : 1))
         if note.isDead {
-            renderDeadNote(start: start, end: min(end, start + Int(0.04 * sampleRate)), level: level, into: &output, random: &random)
+            renderDeadNote(start: start, end: min(end, start + Int(config.deadNoteSeconds * sampleRate)), level: level, into: &output, random: &random)
             return
         }
 
@@ -93,7 +117,7 @@ public struct TabSynth: Sendable {
         // Excitation: band-limited noise burst one period long (a lowpass makes softer legato attacks).
         let period = max(2, Int(sampleRate / baseFrequency))
         var smoothed: Float = 0
-        let brightness: Float = note.isLegato ? 0.3 : (note.isPalmMuted ? 0.4 : 0.8)
+        let brightness = Float(note.isLegato ? config.legatoBrightness : (note.isPalmMuted ? config.palmMuteBrightness : config.brightness))
         for i in 0..<min(period, bufferSize) {
             smoothed += brightness * (Float(random.nextSigned()) - smoothed)
             delay[i] = smoothed
@@ -101,7 +125,8 @@ public struct TabSynth: Sendable {
         var writeIndex = min(period, bufferSize - 1)
 
         let decay = note.isPalmMuted ? config.palmMuteDecaySeconds : config.decaySeconds
-        let noteLength = max(stop - note.time, 1 / sampleRate)
+        // Bend, slide and vibrato curves follow the written duration, even when the note rings longer.
+        let noteLength = max(min(note.duration, stop - note.time), 1 / sampleRate)
         let releaseStart = Int((stop * sampleRate).rounded())
         let releaseLength = max(1, Int(config.releaseSeconds * sampleRate))
         var previous: Float = 0
@@ -109,8 +134,11 @@ public struct TabSynth: Sendable {
         for n in start..<end {
             let t = Double(n - start) / sampleRate
             let frequency = baseFrequency * pow(2, centsOffset(note, t: t, length: noteLength) / 1200)
-            // Loop gain for the wanted T60 at this frequency; 0.5-sample delay of the averaging filter compensated.
-            let gain = Float(pow(10, -3 / (decay * frequency)))
+            // Loop gain for the wanted T60 at the fundamental, divided by the averaging filter's own loss
+            // there (|cos(πf/fs)|) so high notes ring as long as low ones. The filter's 0.5-sample delay
+            // is subtracted from the delay length below.
+            let filterLoss = max(abs(cos(Double.pi * frequency / sampleRate)), 0.5)
+            let gain = Float(min(pow(10, -3 / (decay * frequency)) / filterLoss, 0.9999))
             let delayLength = min(max(sampleRate / frequency - 0.5, 2), Double(bufferSize - 2))
 
             var readPosition = Double(writeIndex) - delayLength
@@ -157,8 +185,8 @@ public struct TabSynth: Sendable {
             }
         }
         if let vibrato = note.vibrato {
-            let depth = vibrato == .wide ? 60.0 : 25.0
-            cents += depth * sin(2 * Double.pi * 5.5 * t)
+            let depth = vibrato == .wide ? config.wideVibratoCents : config.slightVibratoCents
+            cents += depth * sin(2 * Double.pi * config.vibratoRate * t)
         }
         return cents
     }

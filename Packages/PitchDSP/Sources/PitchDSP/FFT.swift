@@ -2,7 +2,7 @@ import Foundation
 
 /// Complex FFT of a fixed power-of-two size, in place on caller-owned buffers (no allocation per call).
 /// The iOS app can provide an Accelerate (vDSP) implementation; this module ships a pure-Swift one.
-public protocol FFTTransform: Sendable {
+public protocol FFTTransform {
     var size: Int { get }
     /// Forward (or inverse, unnormalized) transform of `real` + i·`imag`, both of length `size`.
     func transform(real: inout [Float], imag: inout [Float], inverse: Bool)

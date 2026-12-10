@@ -24,6 +24,7 @@ Passo 3 (PR #3): Timeline — note attese in secondi con ritornelli e finali alt
 Passo 4: branch `step/04-synth-dsp`. TabSynth (Karplus-Strong da una Timeline: bending, slide, vibrato, palm mute; errori iniettabili per i test: anticipo/ritardo, note sbagliate, saltate o in più, scordatura ±20 cent, rumore), poi PitchDSP (YIN o MPM per l'altezza, spectral flux per gli attacchi, FFT in Swift puro dietro un protocollo).
 
 ## Problemi aperti
+- PitchDSP: misurare su iPad il costo reale in release (MPM con due FFT da 4096 ogni 5 ms); se serve, FFT reale o Accelerate tramite `FFTTransform`. Un vibrato che parte proprio sull'attacco può spostare l'altezza misurata della nota: verificare con registrazioni vere (modalità diagnostica).
 - Da verificare con file reali dell'utente (checklist Alpha 1): .gp5 (layout byte per byte), significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.
 - Manca un AppIcon (Assets.xcassets): non serve per il simulatore, ma è obbligatorio per la build firmabile/TestFlight (passo 10).
 - CI testa solo su simulatore iPad: aggiungere almeno una build o uno smoke test su iPhone (passo 9).
