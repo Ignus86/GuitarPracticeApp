@@ -22,7 +22,8 @@ struct GP5ImporterTests {
             W.TrackSpec(name: "Lead", tuning: [64, 59, 55, 50, 45, 38], capo: 1),
             W.TrackSpec(name: "Drums", percussion: true),
         ]
-        let drumBar: (voice1: [W.BeatSpec], voice2: [W.BeatSpec]) = ([W.BeatSpec(durationCode: -2, rest: true)], [])
+        // Real files store drum sounds as MIDI keys in the fret field (82 = shaker): beyond any fret range.
+        let drumBar: (voice1: [W.BeatSpec], voice2: [W.BeatSpec]) = ([W.BeatSpec(durationCode: -2, notes: [W.NoteSpec(string: 1, fret: 82)])], [])
         w.measures = [
             [
                 ([
@@ -141,6 +142,14 @@ struct GP5ImporterTests {
         #expect(destination.techniques.vibrato == .wide)       // from beat effects
         #expect(bar.voices.count == 2)
         #expect(bar.voices[1].beats.first?.notes.first == Note(string: 6, fret: 3))
+    }
+
+    @Test(arguments: [W.Version.v500, .v510])
+    func drumTrackKeepsRhythmOnly(version: W.Version) throws {
+        let drums = try load(version).tracks[1]
+        #expect(drums.isPercussion)
+        #expect(drums.bars[0].voices[0].beats.map(\.duration) == [Duration(.whole)])
+        #expect(drums.bars.allSatisfy { $0.voices.allSatisfy { $0.beats.allSatisfy(\.notes.isEmpty) } })
     }
 
     @Test(arguments: [W.Version.v500, .v510])
