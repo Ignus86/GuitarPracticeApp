@@ -70,18 +70,19 @@ public struct ErrorInjection: Sendable {
     public var detuneCents: Double
     /// Extra detuning of single strings in cents, by string number.
     public var stringDetuneCents: [Int: Double]
-    /// Every note keeps ringing under the next one (two notes overlapping).
-    public var overlapNotes: Bool
+    /// Every note keeps ringing this long (seconds) past its written end, under the next note on another
+    /// string (two notes overlapping). A note on the same string still stops it.
+    public var overlapSeconds: Double
     /// Background white noise level (linear amplitude, e.g. 0.01 ≈ -40 dBFS).
     public var noiseLevel: Double
 
     public init(noteErrors: [Int: NoteError] = [:], extraNotes: [PerformedNote] = [], detuneCents: Double = 0,
-                stringDetuneCents: [Int: Double] = [:], overlapNotes: Bool = false, noiseLevel: Double = 0) {
+                stringDetuneCents: [Int: Double] = [:], overlapSeconds: Double = 0, noiseLevel: Double = 0) {
         self.noteErrors = noteErrors
         self.extraNotes = extraNotes
         self.detuneCents = detuneCents
         self.stringDetuneCents = stringDetuneCents
-        self.overlapNotes = overlapNotes
+        self.overlapSeconds = overlapSeconds
         self.noiseLevel = noiseLevel
     }
 
@@ -106,12 +107,12 @@ public enum Performance {
             let mistakes = errors.noteErrors[note.id]?.flattened ?? []
             if mistakes.contains(.skipped) { return nil }
             var p = PerformedNote(
-                time: note.time + leadIn, duration: note.duration,
+                time: note.time + leadIn, duration: note.duration + max(errors.overlapSeconds, 0),
                 pitch: Double(note.pitch) + errors.detune(string: note.string),
                 bend: note.techniques.bend, vibrato: note.techniques.vibrato,
                 isLegato: note.attack == .legato, isPalmMuted: note.techniques.isPalmMuted,
                 isDead: note.techniques.isDeadNote,
-                letRing: errors.overlapNotes || note.techniques.isLetRing,
+                letRing: note.techniques.isLetRing,
                 string: note.string,
                 velocity: note.techniques.isGhost ? config.ghostVelocity : config.velocity
             )

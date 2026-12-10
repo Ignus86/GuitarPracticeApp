@@ -181,7 +181,7 @@ struct PerformanceTests {
         let errors = ErrorInjection(
             noteErrors: [ids[0]: .timing(ms: 40), ids[1]: .wrongPitch(semitones: 1), ids[2]: .skipped],
             extraNotes: [PerformedNote(time: 1.7, duration: 0.2, pitch: 70)],
-            detuneCents: -20, overlapNotes: true
+            detuneCents: -20, overlapSeconds: 0.15
         )
         let notes = Performance.notes(for: t, errors: errors)
         #expect(notes.count == 3)
@@ -189,7 +189,7 @@ struct PerformanceTests {
         #expect(abs(notes[0].pitch - 63.8) < 1e-9)
         #expect(abs(notes[1].pitch - 66.8) < 1e-9)
         #expect(notes[2].time == 1.7 && notes[2].pitch == 70)
-        #expect(notes[0].letRing && notes[1].letRing)
+        #expect(abs(notes[1].duration - 0.65) < 1e-9)     // 0.5 s + 0.15 s overlap
     }
 
     @Test func earlyFirstNoteIsClampedAtZero() throws {

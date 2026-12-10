@@ -309,3 +309,12 @@ struct RealisticPlayingTests {
         #expect(!held.isEmpty && held.allSatisfy { abs($0 - 66) < 0.2 })
     }
 }
+
+struct DCOffsetTests {
+    @Test func dcOffsetDoesNotHidePitch() throws {
+        var x = [Float](repeating: 0.2, count: Int(0.2 * sr))   // strong DC offset
+        pluck(midi: 69, at: 0, length: 0.2, into: &x)
+        let estimate = try #require(MPMPitchDetector(sampleRate: 44_100, config: PitchDSPConfig()).estimate(x[2400..<6000]))
+        #expect(abs(estimate.midi - (69 + 12 * log2(44_100 / sr))) < 0.05)
+    }
+}

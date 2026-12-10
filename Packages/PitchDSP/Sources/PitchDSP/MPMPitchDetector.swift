@@ -21,6 +21,7 @@ public final class MPMPitchDetector {
     private var real: [Float]
     private var imag: [Float]
     private var nsdf: [Double]
+    private var centered: [Float]
 
     public init(sampleRate: Double, config: PitchDSPConfig, fftFactory: FFTFactory = RadixTwoFFT.factory) {
         self.sampleRate = sampleRate
@@ -33,6 +34,7 @@ public final class MPMPitchDetector {
         real = [Float](repeating: 0, count: fft.size)
         imag = [Float](repeating: 0, count: fft.size)
         nsdf = [Double](repeating: 0, count: window)
+        centered = [Float](repeating: 0, count: window)
     }
 
     /// Estimates the pitch of the last `windowSize` samples of `frame` (shorter input returns nil).
@@ -41,12 +43,19 @@ public final class MPMPitchDetector {
         let x = frame.suffix(windowSize)
         let n = windowSize
 
+        // Remove the window mean: a DC offset (interface offset, decaying excitation) keeps the NSDF
+        // positive at every lag, so no key maximum would be found.
+        var sum = 0.0
+        for v in x { sum += Double(v) }
+        let mean = Float(sum / Double(n))
+        for (i, v) in x.enumerated() { centered[i] = v - mean }
+
         // Autocorrelation r(τ) via FFT of the zero-padded window.
         var energy = 0.0
-        for (i, v) in x.enumerated() {
-            real[i] = v
+        for i in 0..<n {
+            real[i] = centered[i]
             imag[i] = 0
-            energy += Double(v) * Double(v)
+            energy += Double(centered[i]) * Double(centered[i])
         }
         guard energy > 1e-12 else { return nil }
         for i in n..<fft.size { real[i] = 0; imag[i] = 0 }
@@ -59,11 +68,10 @@ public final class MPMPitchDetector {
         let scale = 1 / Double(fft.size)
 
         // NSDF n(τ) = 2 r(τ) / m(τ), with m(τ) = Σ x_j² + x_{j+τ}² updated incrementally.
-        let start = x.startIndex
         var m = 2 * energy
         for tau in 0..<min(maxLag + 2, n) {
             if tau > 0 {
-                let a = Double(x[start + tau - 1]), b = Double(x[start + n - tau])
+                let a = Double(centered[tau - 1]), b = Double(centered[n - tau])
                 m -= a * a + b * b
             }
             nsdf[tau] = m > 1e-12 ? 2 * Double(real[tau]) * scale / m : 0

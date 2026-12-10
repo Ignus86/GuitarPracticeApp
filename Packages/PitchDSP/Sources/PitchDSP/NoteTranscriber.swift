@@ -69,6 +69,8 @@ public final class NoteTranscriber {
     }
 
     private var pending: (time: Double, frames: [Pitched])?
+    /// Pitch that was sounding when the pending attack happened (to recognise overlapping notes).
+    private var pitchBeforeAttack: Double?
     private var currentPitch: Double?
     private var silentSince: Double?
     private var changeRun: [Pitched] = []
@@ -181,6 +183,7 @@ public final class NoteTranscriber {
             if time - lastOnsetTime >= config.minInterOnset,
                energyRises(at: Int((time * sampleRate).rounded()), availableUntil: end) {
                 emitPending(before: nil, into: &notes)
+                pitchBeforeAttack = currentPitch
                 pending = (time, [])
                 lastOnsetTime = time
                 changeRun.removeAll()
@@ -236,6 +239,36 @@ public final class NoteTranscriber {
         changeRun.append(current)
 
         guard let first = changeRun.first, let last = changeRun.last, last.time - first.time >= config.pitchChangeStable else { return }
+
+        // Octave ambiguity (two strings a fifth apart make MPM report the octave below):
+        // inside the attack window keep the higher octave; later, ignore octave drops and ask
+        // octave rises to be stable longer.
+        let runPitch = Self.median(changeRun.map(\.midi))
+        if let reference, abs(abs(runPitch - reference) - 12) < config.stableTolerance {
+            if var p = pending {
+                if runPitch > reference { p.frames = changeRun; pending = p }
+                changeRun.removeAll()
+                intermediateFrames = 0
+                return
+            }
+            if runPitch < reference || last.time - first.time < config.octaveChangeStable {
+                if runPitch < reference { changeRun.removeAll() }
+                return
+            }
+        }
+
+        // Overlapping notes: the first frames after an attack may still show the note that was already
+        // ringing on another string. If so, the new pitch belongs to the attack itself, not to a new note.
+        if var p = pending, let before = pitchBeforeAttack, !p.frames.isEmpty,
+           abs(Self.median(p.frames.map(\.midi)) - before) < config.sameNoteTolerance {
+            p.frames = changeRun
+            pending = p
+            currentPitch = Self.median(changeRun.map(\.midi))
+            changeRun.removeAll()
+            intermediateFrames = 0
+            return
+        }
+
         let kind: DetectedNote.Kind = intermediateFrames >= config.glideFrames ? .glide : .pitchChange
         emitPending(before: first.time, into: &notes)
         let note = DetectedNote(

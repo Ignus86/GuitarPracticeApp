@@ -29,7 +29,7 @@ public struct TabSynthConfig: Sendable, Hashable, Codable {
     public var palmMuteBrightness: Double
     public var legatoBrightness: Double
 
-    public init(decaySeconds: Double = 3, palmMuteDecaySeconds: Double = 0.18, releaseSeconds: Double = 0.03,
+    public init(decaySeconds: Double = 3, palmMuteDecaySeconds: Double = 0.18, releaseSeconds: Double = 0.01,
                 legatoLevel: Double = 0.35, slideFraction: Double = 0.4, masterGain: Double = 0.5,
                 slightVibratoCents: Double = 25, wideVibratoCents: Double = 60, vibratoRate: Double = 5.5,
                 deadNoteSeconds: Double = 0.04, velocity: Double = 0.8, ghostVelocity: Double = 0.35,
@@ -118,10 +118,14 @@ public struct TabSynth: Sendable {
         let period = max(2, Int(sampleRate / baseFrequency))
         var smoothed: Float = 0
         let brightness = Float(note.isLegato ? config.legatoBrightness : (note.isPalmMuted ? config.palmMuteBrightness : config.brightness))
-        for i in 0..<min(period, bufferSize) {
+        let burst = min(period, bufferSize)
+        for i in 0..<burst {
             smoothed += brightness * (Float(random.nextSigned()) - smoothed)
             delay[i] = smoothed
         }
+        // Zero-mean excitation: a string has no DC, and a DC offset would ring as long as the note.
+        let mean = delay[0..<burst].reduce(0, +) / Float(burst)
+        for i in 0..<burst { delay[i] -= mean }
         var writeIndex = min(period, bufferSize - 1)
 
         let decay = note.isPalmMuted ? config.palmMuteDecaySeconds : config.decaySeconds
@@ -130,25 +134,44 @@ public struct TabSynth: Sendable {
         let releaseStart = Int((stop * sampleRate).rounded())
         let releaseLength = max(1, Int(config.releaseSeconds * sampleRate))
         var previous: Float = 0
+        var allpassIn: Float = 0, allpassOut: Float = 0
+        let isGliding = note.bend != nil || note.slideTo != nil || note.vibrato != nil
 
         for n in start..<end {
             let t = Double(n - start) / sampleRate
             let frequency = baseFrequency * pow(2, centsOffset(note, t: t, length: noteLength) / 1200)
-            // Loop gain for the wanted T60 at the fundamental, divided by the averaging filter's own loss
-            // there (|cos(πf/fs)|) so high notes ring as long as low ones. The filter's 0.5-sample delay
-            // is subtracted from the delay length below.
-            let filterLoss = max(abs(cos(Double.pi * frequency / sampleRate)), 0.5)
-            let gain = Float(min(pow(10, -3 / (decay * frequency)) / filterLoss, 0.9999))
-            let delayLength = min(max(sampleRate / frequency - 0.5, 2), Double(bufferSize - 2))
+            // Damping filter (1-s)·x[n] + s·x[n-1]: s = 0.5 (classic averaging) on low notes, lighter on high
+            // notes, whose per-period losses would otherwise exceed the wanted decay. Its delay is s samples.
+            let s = min(0.5, 100 / frequency)
+            // Loop delay = integer delay line + first-order allpass fraction (lossless, unlike linear
+            // interpolation, Jaffe & Smith) + damping filter.
+            let wanted = min(max(sampleRate / frequency - s, 2.1), Double(bufferSize - 2))
+            let y: Float
+            if isGliding {
+                // Pitch moving (bend, slide, vibrato): linear interpolation, which never clicks when the
+                // integer delay changes (the allpass state would jump and sound like a pick attack).
+                var readPosition = Double(writeIndex) - wanted
+                if readPosition < 0 { readPosition += Double(bufferSize) }
+                let i0 = Int(readPosition) % bufferSize
+                let i1 = (i0 + 1) % bufferSize
+                let frac = Float(readPosition - Double(Int(readPosition)))
+                y = delay[i0] + frac * (delay[i1] - delay[i0])
+            } else {
+                let integerDelay = Int(wanted - 0.1)
+                let fraction = wanted - Double(integerDelay)          // 0.1 ..< 1.1
+                let eta = Float((1 - fraction) / (1 + fraction))
+                let x = delay[(writeIndex - integerDelay + bufferSize) % bufferSize]
+                y = eta * x + allpassIn - eta * allpassOut
+                allpassIn = x
+                allpassOut = y
+            }
 
-            var readPosition = Double(writeIndex) - delayLength
-            if readPosition < 0 { readPosition += Double(bufferSize) }
-            let i0 = Int(readPosition) % bufferSize
-            let i1 = (i0 + 1) % bufferSize
-            let frac = Float(readPosition - Double(Int(readPosition)))
-            let y = delay[i0] + frac * (delay[i1] - delay[i0])
+            // Loop gain for the wanted T60 at the fundamental, divided by the damping filter's loss there.
+            let omega = 2 * Double.pi * frequency / sampleRate
+            let dampingLoss = max(((1 - s) * (1 - s) + s * s + 2 * s * (1 - s) * cos(omega)).squareRoot(), 0.5)
+            let gain = Float(min(pow(10, -3 / (decay * frequency)) / dampingLoss, 0.9999))
 
-            let filtered = gain * 0.5 * (y + previous)
+            let filtered = gain * (Float(1 - s) * y + Float(s) * previous)
             previous = y
             delay[writeIndex] = filtered
             writeIndex = (writeIndex + 1) % bufferSize

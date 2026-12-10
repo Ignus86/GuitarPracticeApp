@@ -26,9 +26,11 @@ struct LetRingFixTests {
             let a = synth.render([PerformedNote(time: 0, duration: 2, pitch: midi)], duration: 2)
             return rms(window(a, from: 1.0, to: 1.2)) / rms(window(a, from: 0.1, to: 0.3))
         }
-        // Similar level drop after 0.9 s (within a factor of 3; without compensation high notes fade far faster).
+        // The 24th fret of the high E still rings after 1 s (a real one decays faster than a low string, but
+        // without compensation the synth's high notes died within ~0.3 s).
         let low = decayRatio(45), high = decayRatio(88)
-        #expect(high > low / 3 && high < low * 3, "low \(low) high \(high)")
+        #expect(high > low / 8 && high < low * 3, "low \(low) high \(high)")
+        #expect(high > 0.01, "low \(low) high \(high)")
     }
 
     @Test func configControlsVibrato() {

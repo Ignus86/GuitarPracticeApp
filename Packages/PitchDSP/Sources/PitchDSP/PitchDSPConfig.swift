@@ -60,6 +60,8 @@ public struct PitchDSPConfig: Sendable, Hashable, Codable {
     public var sameNoteTolerance: Double
     /// A change preceded by at least this many frames of intermediate pitch is a glide (bend/slide), not a new note.
     public var glideFrames: Int
+    /// A legato jump of exactly an octave must be stable this long (octave errors are short).
+    public var octaveChangeStable: Double
     /// After this long in silence the current pitch is forgotten (short dips keep it).
     public var pitchHold: Double
 
@@ -75,7 +77,7 @@ public struct PitchDSPConfig: Sendable, Hashable, Codable {
         pitchStart: Double = 0.025, pitchEnd: Double = 0.07,
         pitchChangeSemitones: Double = 0.8, pitchChangeStable: Double = 0.03,
         stableTolerance: Double = 0.5, sameNoteTolerance: Double = 0.35,
-        glideFrames: Int = 3, pitchHold: Double = 0.15
+        glideFrames: Int = 3, pitchHold: Double = 0.15, octaveChangeStable: Double = 0.08
     ) {
         self.minFrequency = minFrequency
         self.maxFrequency = maxFrequency
@@ -107,6 +109,7 @@ public struct PitchDSPConfig: Sendable, Hashable, Codable {
         self.sameNoteTolerance = sameNoteTolerance
         self.glideFrames = glideFrames
         self.pitchHold = pitchHold
+        self.octaveChangeStable = octaveChangeStable
     }
 
     /// Values from an editable file are clamped to safe ranges so nothing can trap or misbehave.
@@ -145,6 +148,7 @@ public struct PitchDSPConfig: Sendable, Hashable, Codable {
         c.sameNoteTolerance = clamp(sameNoteTolerance, 0.05, c.pitchChangeSemitones, 0.35)
         c.glideFrames = min(max(glideFrames, 1), 100)
         c.pitchHold = clamp(pitchHold, 0, 5, 0.15)
+        c.octaveChangeStable = clamp(octaveChangeStable, c.pitchChangeStable, 1, 0.08)
         return c
     }
 }
