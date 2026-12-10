@@ -11,17 +11,18 @@ _Unica fonte su dove siamo arrivati. Aggiornato alla fine di ogni passo._
 | 3 | Timeline | ✅ fatto |
 | 4 | TabSynth, poi PitchDSP | ✅ fatto |
 | 5 | Scoring + test end-to-end su audio sintetico | ✅ fatto |
-| 6 | PracticeCore | 🟡 in corso |
-| 7 | AudioEngine (sessione, ToneX AUv3, metronomo, guida, latenza, diagnostica) | ⚪ da fare |
+| 6 | PracticeCore | ✅ fatto |
+| 7 | AudioEngine (sessione, ToneX AUv3, metronomo, guida, latenza, diagnostica) | 🟡 in corso |
 | 8 | Persistence | ⚪ da fare |
 | 9 | TabUI e App | ⚪ da fare |
 | 10 | Workflow TestFlight, SETUP_TESTFLIGHT.md, ALPHA1_CHECKLIST.md | ⚪ da fare |
 
 ## Ultimo passo completato
+Passo 6 (PR #6): PracticeCore — sessione (conteggio, loop, pausa/ripresa, stop che salva i giri completi), giudizio limitato all'input analizzato con latenza, `PracticeSchedule` per il motore audio (clic, guida, "Ascolta"), `PracticeStore` per Persistence, `LatencyCalibrator`, file di configurazione unico con avvisi; 34 test. Revisione fatta, problemi importanti corretti.
 Passo 5 (PR #5): Scoring (DP a segmenti, finestre, perfetta/anticipo/ritardo/sbagliata/mancata, note in più, bending, live stabile, 34 test) e IntegrationTests (catena Timeline → TabSynth → PitchDSP → Scoring, 15 test: 100% su audio pulito a 48/44,1 kHz, ±20 cent mai sbagliate, ogni errore iniettato classificato correttamente). Revisione fatta, problemi importanti corretti. (Passi 1-4: scheletro, TabModel/TabImport, Timeline, TabSynth/PitchDSP.)
 
 ## Prossimo passo
-Passo 6: in revisione (PR #6). Poi passo 7: AudioEngine (iOS): AVAudioSession a bassa latenza, ingresso iRig, hosting di ToneX come AUv3 con lettura del segnale pulito prima del plugin, ring buffer senza lock verso il thread di analisi, metronomo e guida dal `PracticeSchedule`, calibrazione con `LatencyCalibrator`, interruzioni, modalità diagnostica; implementazione finta da file per test e simulatore.
+Passo 7: branch `step/07-audio-engine`. AudioEngine (iOS, prima verificare la documentazione Apple aggiornata su AUv3 hosting e sessione a bassa latenza): AVAudioSession a bassa latenza, ingresso iRig, hosting di ToneX come AUv3 con lettura del segnale pulito prima del plugin, ring buffer senza lock verso il thread di analisi, metronomo e guida dal `PracticeSchedule`, calibrazione con `LatencyCalibrator`, interruzioni, modalità diagnostica; implementazione finta da file per test e simulatore.
 
 ## Problemi aperti
 - Scoring + PitchDSP: verificare con registrazioni vere note sovrapposte e bending; il punteggio a sola altezza non distingue un bending dalla nota d'arrivo suonata dritta.
