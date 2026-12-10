@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "it",
+  "strings" : {
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Microphone permission prompt",
+      "extractionState" : "manual",
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve per ascoltare la chitarra dall'iRig, riconoscere le note che suoni e darti il punteggio. L'audio resta sul dispositivo."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

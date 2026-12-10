@@ -6,6 +6,12 @@ public struct ScheduledClick: Sendable, Hashable {
     public var time: Double
     public var isDownbeat: Bool
     public var isCountIn: Bool
+
+    public init(time: Double, isDownbeat: Bool, isCountIn: Bool) {
+        self.time = time
+        self.isDownbeat = isDownbeat
+        self.isCountIn = isCountIn
+    }
 }
 
 /// Immutable plan of what the AudioEngine must play for a take (or for "Ascolta"), in stream time.

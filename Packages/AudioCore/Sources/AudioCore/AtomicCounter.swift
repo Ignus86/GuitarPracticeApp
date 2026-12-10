@@ -17,4 +17,7 @@ public final class AtomicCounter: @unchecked Sendable {
 
     @discardableResult
     public func add(_ delta: Int64) -> Int64 { catomic_int64_fetch_add(storage, delta) + delta }
+
+    /// Stores `value` and returns the previous one, atomically.
+    public func exchange(_ value: Int64) -> Int64 { catomic_int64_exchange(storage, value) }
 }

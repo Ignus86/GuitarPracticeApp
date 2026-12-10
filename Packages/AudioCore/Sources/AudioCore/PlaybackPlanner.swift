@@ -42,18 +42,21 @@ public struct PlaybackPlanner: Sendable {
                 shifted.time -= firstPass
                 return shifted
             }
-            let audio = TabSynth(sampleRate: sampleRate, config: synth).render(notes, duration: schedule.passDuration)
+            var audio = TabSynth(sampleRate: sampleRate, config: synth).render(notes, duration: schedule.passDuration)
+            // A note still ringing at the end of the pass would be cut abruptly (a click at every loop): fade it.
+            let fade = min(audio.count, Int(0.01 * sampleRate))
+            for i in 0..<fade { audio[audio.count - 1 - i] *= Float(i) / Float(max(fade, 1)) }
             tracks.guide = ScheduledAudio(start: firstPass, samples: audio, period: schedule.passDuration, repeats: repeats)
         }
         return tracks
     }
 
     /// Publishes the tracks of a schedule into a mixer (nil tracks clear the slot).
-    public func apply(_ schedule: PracticeSchedule, to mixer: PlaybackMixer, now: Double) {
+    public func apply(_ schedule: PracticeSchedule, to mixer: PlaybackMixer) {
         let t = tracks(for: schedule)
-        mixer.set(t.countIn, for: .countIn, now: now)
-        mixer.set(t.metronome, for: .metronome, now: now)
-        mixer.set(t.guide, for: .guide, now: now)
+        mixer.set(t.countIn, for: .countIn)
+        mixer.set(t.metronome, for: .metronome)
+        mixer.set(t.guide, for: .guide)
     }
 
     /// Short percussive click: higher and louder on downbeats.

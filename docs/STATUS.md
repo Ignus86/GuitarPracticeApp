@@ -25,6 +25,7 @@ Passo 5 (PR #5): Scoring (DP a segmenti, finestre, perfetta/anticipo/ritardo/sba
 Passo 7: branch `step/07-audio-engine`. AudioEngine (iOS, prima verificare la documentazione Apple aggiornata su AUv3 hosting e sessione a bassa latenza): AVAudioSession a bassa latenza, ingresso iRig, hosting di ToneX come AUv3 con lettura del segnale pulito prima del plugin, ring buffer senza lock verso il thread di analisi, metronomo e guida dal `PracticeSchedule`, calibrazione con `LatencyCalibrator`, interruzioni, modalità diagnostica; implementazione finta da file per test e simulatore.
 
 ## Problemi aperti
+- Da verificare sull'iPad (checklist Alpha 1): il nodo di lettura del segnale pulito in parallelo a ToneX riceve davvero l'audio; con un cavo di loopback la latenza residua dopo la calibrazione è di pochi ms sia a 128 sia a 256 campioni; formato accettato da ToneX (mono/stereo); comportamento con l'app ToneX aperta in background.
 - Scoring + PitchDSP: verificare con registrazioni vere note sovrapposte e bending; il punteggio a sola altezza non distingue un bending dalla nota d'arrivo suonata dritta.
 - PitchDSP: misurare su iPad il costo reale in release (MPM con due FFT da 4096 ogni 5 ms); se serve, FFT reale o Accelerate tramite `FFTTransform`. Un vibrato che parte proprio sull'attacco può spostare l'altezza misurata della nota: verificare con registrazioni vere (modalità diagnostica).
 - Da verificare con file reali dell'utente (checklist Alpha 1): .gp5 (layout byte per byte), significato di `Repeat count` e unità del tempo (secondo numero di `Value`) nei .gp.

@@ -1,4 +1,4 @@
-import CAtomics
+import Foundation
 
 /// Events from the audio system that the practice flow reacts to.
 public enum AudioEvent: Sendable, Hashable {
@@ -6,15 +6,25 @@ public enum AudioEvent: Sendable, Hashable {
     case interrupted
     /// The interruption ended (the system suggests resuming).
     case interruptionEnded(shouldResume: Bool)
-    /// The input interface was unplugged: pause and wait.
+    /// The input interface was unplugged: pause; the engine stays stopped until it comes back.
     case inputLost
+    /// The input interface is back (the engine was restarted on it).
+    case inputRestored
     /// Hardware format changed: the engine was restarted.
     case configurationChanged
-    /// The audio stopped delivering (e.g. the plugin's own app grabbed the audio in the background).
+    /// The hardware sample rate changed: the app must create a new audio object.
+    case sampleRateChanged(Double)
+    /// The audio stopped delivering (e.g. the plugin's own app holds the audio in the background).
     case stalled
+    /// Restarting failed; the message is for diagnostics.
+    case failed(String)
 }
 
-/// Latencies reported by the system (the calibration measures the real round trip on top of these).
+/// Latencies reported by the system.
+///
+/// Contract: stream times from an `AudioIO` are already corrected with these values (input timestamps mean
+/// "when the string was played", output times "when the sound reaches the ears"). `PracticeSession.latency`
+/// is only the *residual* measured by the calibration (usually a few ms), never these values.
 public struct LatencyReport: Sendable, Hashable {
     public var sampleRate: Double
     public var ioBufferDuration: Double
@@ -28,33 +38,56 @@ public struct LatencyReport: Sendable, Hashable {
         self.outputLatency = outputLatency
     }
 
-    public var roundTrip: Double { inputLatency + outputLatency + 2 * ioBufferDuration }
+    /// For display only ("latenza reale" in the settings): what the hardware adds end to end.
+    public var displayedRoundTrip: Double { inputLatency + outputLatency + ioBufferDuration }
+
+    /// How far ahead of `streamTime` audio must be scheduled to be heard completely.
+    public var scheduleLead: Double { outputLatency + 2 * ioBufferDuration }
 }
 
 /// What the practice flow needs from the audio system. The iOS AudioEngine implements it with
-/// AVAudioEngine; `FakeAudioIO` implements it from a buffer for tests and the simulator.
+/// AVAudioEngine; `FakeAudioIO` implements it for tests and the simulator.
 ///
-/// Control (start, stop, events) happens on the main actor. The members marked `nonisolated` are safe
-/// from any thread: the analysis thread reads `input`, `meter` and `streamTime` and schedules into `mixer`.
+/// Control (start, stop, volumes, events) happens on the main actor. The `nonisolated` members are safe from
+/// any thread: the analysis thread reads `input`, `meter` and `streamTime`; tracks go into `mixer`.
 @MainActor
 public protocol AudioIO: AnyObject {
     nonisolated var sampleRate: Double { get }
     /// Clean (pre-effects) input, with capture timestamps in stream time.
     nonisolated var input: TimedSampleRing { get }
-    /// Metronome, count-in and guide output.
+    /// Count-in, metronome and guide output.
     nonisolated var mixer: PlaybackMixer { get }
     nonisolated var meter: LevelMeter { get }
     /// Current stream time (seconds, the clock shared by input and output).
     nonisolated var streamTime: Double { get }
     var latency: LatencyReport { get }
+    /// Monitoring volume of the guitar (through the plugin), 0...1.
+    var guitarVolume: Float { get set }
     func start() throws
     func stop()
     /// Called with every audio event, on the main actor.
     var onEvent: (@MainActor (AudioEvent) -> Void)? { get set }
 }
 
-/// Deterministic audio "device" for tests and the simulator: `pump` advances time by blocks, writes the
-/// next input samples into the ring and renders the mixer into `output`, like the real-time callbacks would.
+extension AudioIO {
+    /// Earliest stream time at which something scheduled now is heard from its first sample:
+    /// output latency, two buffers, plus `margin` for rendering the tracks.
+    public nonisolated func earliestScheduleTime(lead: Double, margin: Double = 0.1) -> Double {
+        streamTime + lead + margin
+    }
+
+    /// The three volume sliders of the practice screen (spec: guitar through ToneX, metronome incl. count-in, guide).
+    public func setVolumes(guitar: Float, metronome: Float, guide: Float) {
+        guitarVolume = guitar
+        mixer.setGain(metronome, for: .countIn)
+        mixer.setGain(metronome, for: .metronome)
+        mixer.setGain(guide, for: .guide)
+    }
+}
+
+/// Audio "device" for tests and the simulator. `pump` advances time by blocks: it writes the next input
+/// samples into the ring and renders the mixer into `output`, like the real-time callbacks would.
+/// The simulated hardware latencies shift times exactly as on a device (and are reported in `latency`).
 @MainActor
 public final class FakeAudioIO: AudioIO {
     public nonisolated let sampleRate: Double
@@ -63,8 +96,9 @@ public final class FakeAudioIO: AudioIO {
     public nonisolated let meter = LevelMeter()
     public let blockSize: Int
     public var latency: LatencyReport
+    public var guitarVolume: Float = 1
     public var onEvent: (@MainActor (AudioEvent) -> Void)?
-    /// Everything the mixer played, for tests.
+    /// What the listener heard (mixer output, after the simulated output latency), for tests.
     public private(set) var output: [Float] = []
     public private(set) var isRunning = false
 
@@ -73,19 +107,29 @@ public final class FakeAudioIO: AudioIO {
     private nonisolated let frame = AtomicCounter()
     private nonisolated let startTime: Double
     private var outputBlock: [Float]
+    private var realtimeTask: Task<Void, Never>?
 
     /// - Parameters:
-    ///   - input: samples the "guitar" produces, from stream time `startTime`.
+    ///   - input: what the guitar plays, from stream time `startTime`.
+    ///   - inputLatency / outputLatency: simulated hardware latencies (reported, and compensated like a device does).
     public init(sampleRate: Double = 48_000, input: [Float] = [], blockSize: Int = 256, startTime: Double = 0,
-                ringSeconds: Double = 2) {
+                ringSeconds: Double = 2, inputLatency: Double = 0, outputLatency: Double = 0) {
         self.sampleRate = sampleRate
         self.blockSize = blockSize
         self.startTime = startTime
-        source = input
+        // What the guitar played reaches the ring `inputLatency` later: prepend that much silence.
+        source = [Float](repeating: 0, count: Int((inputLatency * sampleRate).rounded())) + input
         self.input = TimedSampleRing(capacity: Int(ringSeconds * sampleRate), sampleRate: sampleRate)
         mixer = PlaybackMixer(sampleRate: sampleRate)
         outputBlock = [Float](repeating: 0, count: blockSize)
-        latency = LatencyReport(sampleRate: sampleRate, ioBufferDuration: Double(blockSize) / sampleRate, inputLatency: 0, outputLatency: 0)
+        latency = LatencyReport(sampleRate: sampleRate, ioBufferDuration: Double(blockSize) / sampleRate,
+                                inputLatency: inputLatency, outputLatency: outputLatency)
+    }
+
+    /// Fake device playing a WAV file as the guitar (simulator, UI tests, real recordings in tests).
+    public convenience init?(wav data: Data, blockSize: Int = 256) {
+        guard let file = WAVFile.samples(from: data) else { return nil }
+        self.init(sampleRate: Double(file.sampleRate), input: file.samples, blockSize: blockSize)
     }
 
     public nonisolated var streamTime: Double {
@@ -93,16 +137,22 @@ public final class FakeAudioIO: AudioIO {
     }
 
     public func start() throws { isRunning = true }
-    public func stop() { isRunning = false }
 
-    /// Appends more "guitar" input (e.g. rendered per pass).
+    public func stop() {
+        isRunning = false
+        realtimeTask?.cancel()
+        realtimeTask = nil
+    }
+
+    /// Appends more guitar input.
     public func feed(_ samples: [Float]) { source += samples }
 
     /// Advances by `blocks` audio callbacks.
     public func pump(blocks: Int = 1) {
         guard isRunning else { return }
+        let inputDelay = latency.inputLatency, outputDelay = latency.outputLatency
         for _ in 0..<blocks {
-            let time = streamTime
+            let now = streamTime
             var block = [Float](repeating: 0, count: blockSize)
             let available = min(blockSize, source.count - sourcePosition)
             if available > 0 {
@@ -111,12 +161,32 @@ public final class FakeAudioIO: AudioIO {
             }
             block.withUnsafeBufferPointer { p in
                 meter.measure(p.baseAddress!, count: blockSize)
-                input.write(p.baseAddress!, count: blockSize, time: time)
+                // Same correction as the device: captured now, played `inputLatency` earlier.
+                input.write(p.baseAddress!, count: blockSize, time: now - inputDelay)
             }
             for i in 0..<blockSize { outputBlock[i] = 0 }
-            outputBlock.withUnsafeMutableBufferPointer { mixer.render(into: $0.baseAddress!, frames: blockSize, time: time) }
+            // Rendered now, heard `outputLatency` later.
+            outputBlock.withUnsafeMutableBufferPointer { mixer.render(into: $0.baseAddress!, frames: blockSize, time: now + outputDelay) }
             output += outputBlock
             frame.add(Int64(blockSize))
+        }
+    }
+
+    /// Simulator: pumps blocks at real-time pace until stopped.
+    public func runInRealTime() {
+        realtimeTask?.cancel()
+        let blockDuration = Double(blockSize) / sampleRate
+        realtimeTask = Task { @MainActor [weak self] in
+            let start = Date()
+            var pumped = 0
+            while !Task.isCancelled, let self {
+                let due = Int(Date().timeIntervalSince(start) / blockDuration)
+                if due > pumped {
+                    self.pump(blocks: due - pumped)
+                    pumped = due
+                }
+                try? await Task.sleep(nanoseconds: 5_000_000)
+            }
         }
     }
 

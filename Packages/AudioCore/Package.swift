@@ -14,10 +14,12 @@ let package = Package(
         .package(path: "../Timeline"),
         .package(path: "../TabSynth"),
         .package(path: "../PracticeCore"),
+        .package(path: "../PitchDSP"),
+        .package(path: "../Scoring"),
     ],
     targets: [
         .target(name: "CAtomics"),
-        .target(name: "AudioCore", dependencies: ["CAtomics", "TabSynth", "PracticeCore", "Timeline"]),
-        .testTarget(name: "AudioCoreTests", dependencies: ["AudioCore", "PracticeCore", "TabModel", "Timeline", "TabSynth"]),
+        .target(name: "AudioCore", dependencies: ["CAtomics", "TabSynth", "PracticeCore", "Timeline", "PitchDSP", "Scoring"]),
+        .testTarget(name: "AudioCoreTests", dependencies: ["AudioCore", "PracticeCore", "TabModel", "Timeline", "TabSynth", "PitchDSP", "Scoring"]),
     ]
 )

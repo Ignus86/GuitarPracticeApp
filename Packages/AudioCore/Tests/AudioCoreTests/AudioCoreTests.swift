@@ -54,8 +54,9 @@ struct RingTests {
         #expect(ring.read().samples == [4])
     }
 
-    @Test func concurrentProducerAndConsumerStayInOrder() {
-        let ring = TimedSampleRing(capacity: 4096, sampleRate: 48_000)
+    @Test(arguments: [4096, 64])
+    func concurrentProducerAndConsumerStayInOrder(capacity: Int) {
+        let ring = TimedSampleRing(capacity: capacity, sampleRate: 48_000)
         let total = 400_000
         let producer = Thread {
             var buffer = [Float](repeating: 0, count: 128)
@@ -65,7 +66,7 @@ struct RingTests {
                 for i in 0..<128 { buffer[i] = value; value += 1 }
                 buffer.withUnsafeBufferPointer { ring.write($0.baseAddress!, count: 128, time: Double(written) / 48_000) }
                 written += 128
-                if written % 4096 == 0 { Thread.sleep(forTimeInterval: 0.0002) }
+                if capacity > 64 && written % 4096 == 0 { Thread.sleep(forTimeInterval: 0.0002) }
             }
         }
         producer.start()
@@ -73,10 +74,12 @@ struct RingTests {
         var dropped = 0
         var last: Float = -1
         var ordered = true
+        var timesOK = true
         let deadline = Date().addingTimeInterval(20)
         while received + dropped < total && Date() < deadline {
             let chunk = ring.read()
             dropped += chunk.dropped
+            if let t = chunk.time, let first = chunk.samples.first { if abs(t - Double(first) / 48_000) > 1e-6 { timesOK = false } }
             for v in chunk.samples {
                 if v <= last { ordered = false }
                 last = v
@@ -85,7 +88,9 @@ struct RingTests {
             if chunk.samples.isEmpty { Thread.sleep(forTimeInterval: 0.0001) }
         }
         #expect(ordered)
+        #expect(timesOK)
         #expect(received + dropped == total)
+        if capacity == 64 { #expect(dropped > 0, "the small ring must overrun") }
     }
 }
 
@@ -98,7 +103,7 @@ struct MixerTests {
 
     @Test func oneShotLandsOnTheRightSample() {
         let mixer = PlaybackMixer(sampleRate: 1000)
-        mixer.set(ScheduledAudio(start: 1.005, samples: [1, 2, 3]), for: .countIn, now: 0)
+        mixer.set(ScheduledAudio(start: 1.005, samples: [1, 2, 3]), for: .countIn)
         let out = render(mixer, frames: 10, time: 1.0)
         #expect(out == [0, 0, 0, 0, 0, 1, 2, 3, 0, 0])
         #expect(render(mixer, frames: 4, time: 1.006) == [2, 3, 0, 0])
@@ -107,13 +112,13 @@ struct MixerTests {
 
     @Test func repeatingTrackFollowsPeriodAndCount() {
         let mixer = PlaybackMixer(sampleRate: 1000)
-        mixer.set(ScheduledAudio(start: 0, samples: [1, 1], period: 0.005, repeats: 2), for: .metronome, now: 0)
+        mixer.set(ScheduledAudio(start: 0, samples: [1, 1], period: 0.005, repeats: 2), for: .metronome)
         #expect(render(mixer, frames: 15, time: 0) == [1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0])
     }
 
     @Test func unlimitedRepeatsAndGain() {
         let mixer = PlaybackMixer(sampleRate: 1000)
-        mixer.set(ScheduledAudio(start: 0, samples: [1], period: 0.003, repeats: 0), for: .guide, now: 0)
+        mixer.set(ScheduledAudio(start: 0, samples: [1], period: 0.003, repeats: 0), for: .guide)
         mixer.setGain(0.5, for: .guide)
         #expect(render(mixer, frames: 9, time: 30) == [0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 0])
         mixer.setGain(.nan, for: .guide)
@@ -122,10 +127,10 @@ struct MixerTests {
 
     @Test func tracksAreSummedAndCanBeCleared() {
         let mixer = PlaybackMixer(sampleRate: 1000)
-        mixer.set(ScheduledAudio(start: 0, samples: [1, 1]), for: .countIn, now: 0)
-        mixer.set(ScheduledAudio(start: 0, samples: [2]), for: .guide, now: 0)
+        mixer.set(ScheduledAudio(start: 0, samples: [1, 1]), for: .countIn)
+        mixer.set(ScheduledAudio(start: 0, samples: [2]), for: .guide)
         #expect(render(mixer, frames: 2, time: 0) == [3, 1])
-        mixer.set(nil, for: .guide, now: 5)
+        mixer.set(nil, for: .guide)
         #expect(render(mixer, frames: 2, time: 0) == [1, 1])
     }
 }
@@ -179,7 +184,7 @@ struct PlannerTests {
         let io = FakeAudioIO(sampleRate: sr, startTime: 0)
         try io.start()
         let plan = try #require(session.start(at: 0.1))
-        PlaybackPlanner(sampleRate: sr).apply(plan, to: io.mixer, now: io.streamTime)
+        PlaybackPlanner(sampleRate: sr).apply(plan, to: io.mixer)
         io.pump(blocks: Int(6.2 * sr / 256))
         let played = onsets(io.output, start: 0)
         let expected = plan.clicks(from: 0, to: io.streamTime).map(\.time)
@@ -210,7 +215,7 @@ struct FakeDeviceTests {
         try io.start()
         io.pump(blocks: Int(0.5 * sr / 128))
         let plan = try #require(session.start(at: io.streamTime))
-        PlaybackPlanner(sampleRate: sr).apply(plan, to: io.mixer, now: io.streamTime)
+        PlaybackPlanner(sampleRate: sr).apply(plan, to: io.mixer)
         _ = io.input.read()                                    // discard pre-take audio
         var finished: [PassResult] = []
         while session.state != .finished && io.streamTime < 10 {
