@@ -5,12 +5,21 @@ import Testing
 /// Verifies that UI strings come from the string catalog, not from code.
 struct LocalizationTests {
     @Test func plainKeyResolvesToItalianText() {
-        let value = String(localized: "home.subtitle", bundle: .main)
-        #expect(value == "Esercitati sui tuoi assoli")
+        #expect(String(localized: "library.title", bundle: .main) == "Libreria")
     }
 
-    @Test func interpolatedKeyResolvesAndKeepsArgument() {
-        let value = String(localized: "home.schemaVersion \(7)", bundle: .main)
-        #expect(value == "Versione modello dati: 7")
+    @Test func interpolatedKeysResolveAndKeepArguments() {
+        #expect(String(localized: "practice.pass \(3)", bundle: .main) == "Giro 3")
+        #expect(String(localized: "practice.speed \(80) \("96")", bundle: .main) == "Velocità 80% · 96 BPM")
+    }
+
+    @Test func everyAlertHasATranslatedTitleAndMessage() {
+        let alerts: [AppAlert] = [.importFailed(.unsupportedFormat(fileExtension: "txt")), .importFailed(.noTracks),
+                                  .importFailedGeneric, .saveFailed, .microphoneDenied, .pluginMissing, .pluginFailed,
+                                  .audioStalled, .inputLost]
+        for alert in alerts {
+            let title = String(localized: alert.title), message = String(localized: alert.message)
+            #expect(!title.contains("alert.") && !message.contains("alert."), "\(alert)")
+        }
     }
 }
