@@ -276,7 +276,8 @@ struct BackingSection: View {
         } footer: {
             Text("backing.footer")
         }
-        .task { track = await app.backingTrack(songID: songID) }
+        // Reloaded at every backing change (also one finishing after the screen appeared).
+        .task(id: app.backingRevision) { track = await app.backingTrack(songID: songID) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
             guard case .success(let url) = result else { return }
             Task {
