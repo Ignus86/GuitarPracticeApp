@@ -30,6 +30,7 @@ final class AppModel {
     var diagnostics = false
     /// Increases at every change of a backing track: practice screens rebuild their runner when it differs.
     private(set) var backingRevision = 0
+    @ObservationIgnored private var backingWrite: Task<Void, Never>?
 
     private(set) var audio: (any AudioIO)?
     @ObservationIgnored private var creatingDevice = false
@@ -96,8 +97,10 @@ final class AppModel {
 
     // MARK: - Backing track
 
+    /// The saved backing track, after any alignment change still being written.
     func backingTrack(songID: String) async -> BackingTrack? {
-        try? await store.backingTrack(songID: songID)
+        await backingWrite?.value
+        return try? await store.backingTrack(songID: songID)
     }
 
     /// Imports an audio file as the song's backing track (replacing any previous one). The start of the music
@@ -105,19 +108,30 @@ final class AppModel {
     func importBacking(at url: URL, songID: String) async -> BackingTrack? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // Checked on a temporary copy first: a file that cannot be read never replaces a working backing.
+        let ext = url.pathExtension.isEmpty ? "audio" : url.pathExtension
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("backing-" + UUID().uuidString + "." + ext)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let data: Data
         do {
-            let data = try Data(contentsOf: url)
-            var track = BackingTrack(fileName: url.lastPathComponent)
-            try await store.saveBackingTrack(track, audio: (data, url.pathExtension), songID: songID)
-            guard let stored = try await store.backingAudioURL(songID: songID),
-                  let duration = FileBackingRenderer.duration(of: stored) else {
-                try? await store.deleteBackingTrack(songID: songID)
-                alert = .backingUnreadable
-                return nil
-            }
-            track.duration = duration
-            track.offset = await FileBackingRenderer.firstSound(in: stored) ?? 0
-            try await store.saveBackingTrack(track, audio: nil, songID: songID)
+            data = try await Task.detached(priority: .userInitiated) {
+                let data = try Data(contentsOf: url)
+                try data.write(to: temp)
+                return data
+            }.value
+        } catch {
+            alert = .backingUnreadable
+            return nil
+        }
+        guard let duration = FileBackingRenderer.duration(of: temp) else {
+            alert = .backingUnreadable
+            return nil
+        }
+        let start = await FileBackingRenderer.firstSound(in: temp) ?? 0
+        let track = BackingTrack(fileName: url.lastPathComponent, duration: duration, offset: start)
+        await backingWrite?.value
+        do {
+            try await store.saveBackingTrack(track, audio: (data, ext), songID: songID)
             backingRevision += 1
             return track
         } catch {
@@ -126,16 +140,19 @@ final class AppModel {
         }
     }
 
-    func saveBacking(_ track: BackingTrack, songID: String) async {
-        do {
-            try await store.saveBackingTrack(track, audio: nil, songID: songID)
-            backingRevision += 1
-        } catch {
-            alert = .saveFailed
+    /// Alignment changes are written in order (each waits for the previous one); the revision changes at
+    /// once so a practice screen knows it must prepare the backing again.
+    func saveBacking(_ track: BackingTrack, songID: String) {
+        let store = store, previous = backingWrite
+        backingRevision += 1
+        backingWrite = Task { @MainActor [weak self] in
+            await previous?.value
+            do { try await store.saveBackingTrack(track, audio: nil, songID: songID) } catch { self?.alert = .saveFailed }
         }
     }
 
     func deleteBacking(songID: String) async {
+        await backingWrite?.value
         do {
             try await store.deleteBackingTrack(songID: songID)
             backingRevision += 1
@@ -285,6 +302,7 @@ enum AppAlert: Identifiable, Equatable {
     case inputLost
     case backingUnreadable
     case backingFailed
+    case backingTooLong
 
     var id: String { "\(self)" }
 
@@ -298,7 +316,7 @@ enum AppAlert: Identifiable, Equatable {
         case .pluginMissing, .pluginFailed: "alert.plugin.title"
         case .audioStalled: "alert.stalled.title"
         case .inputLost: "alert.inputLost.title"
-        case .backingUnreadable, .backingFailed: "alert.backing.title"
+        case .backingUnreadable, .backingFailed, .backingTooLong: "alert.backing.title"
         }
     }
 
@@ -319,6 +337,7 @@ enum AppAlert: Identifiable, Equatable {
         case .inputLost: "alert.inputLost.message"
         case .backingUnreadable: "alert.backing.unreadable"
         case .backingFailed: "alert.backing.failed"
+        case .backingTooLong: "alert.backing.tooLong"
         }
     }
 }

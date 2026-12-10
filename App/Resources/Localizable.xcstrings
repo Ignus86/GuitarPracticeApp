@@ -41,6 +41,16 @@
         }
       }
     },
+    "alert.backing.tooLong" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La frase è troppo lunga per preparare la base a questa velocità (massimo 8 minuti): accorciala o aumenta la velocità. Puoi esercitarti lo stesso senza base."
+          }
+        }
+      }
+    },
     "alert.backing.unreadable" : {
       "localizations" : {
         "it" : {
@@ -386,7 +396,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fai partire la base e tocca «Segna qui» sul primo tempo della battuta 1, poi correggi con i pulsanti. Un valore negativo vuol dire che la base parte dopo la battuta 1."
+            "value" : "Fai partire la base e tocca «Segna qui» sul primo tempo della battuta 1 (il ritardo di ascolto è già compensato), oppure metti in pausa, sposta il cursore sul punto esatto e segna. Poi correggi con i pulsanti. Un valore negativo vuol dire che la base parte dopo la battuta 1."
           }
         }
       }
@@ -847,6 +857,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Audio"
+          }
+        }
+      }
+    },
+    "practice.backingOn" : {
+      "localizations" : {
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con la base"
           }
         }
       }

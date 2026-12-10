@@ -29,6 +29,8 @@ final class PracticeModel {
     private(set) var isReady = false
     /// The phrase plays with the song's backing track.
     private(set) var hasBacking = false
+    /// The song has a backing track (even if it could not be prepared): the alignment screen can be opened.
+    private(set) var backingAvailable = false
     /// The backing track is being prepared for this phrase and speed.
     private(set) var preparingBacking = false
 
@@ -38,6 +40,8 @@ final class PracticeModel {
     private var outcomes: [Int: NoteOutcome] = [:]
     private var rebuildTask: Task<Void, Never>?
     private var builtBackingRevision = -1
+    private var failedBackingRevision = -1
+    private var pendingUpdate: Task<Void, Never>?
     private var exporting = false
 
     init(phrase: Phrase, app: AppModel) {
@@ -124,8 +128,11 @@ final class PracticeModel {
             return
         }
         let revision = app.backingRevision
+        let built = settings
         let backing = await prepareBacking(song: song, timeline: session.timeline, countIn: session.countInDuration,
                                            sampleRate: audio.sampleRate)
+        // Settings changed while the backing was prepared: the rebuild queued after this one makes the runner.
+        guard built == settings else { return }
         builtBackingRevision = revision
         hasBacking = backing != nil
         let runner = PracticeRunner(audio: audio, session: session, diagnostics: app.diagnostics, backing: backing)
@@ -151,17 +158,27 @@ final class PracticeModel {
 
     /// The song's backing track cut and stretched for this phrase and speed (nil without a backing track).
     private func prepareBacking(song: Song, timeline: Timeline, countIn: Double, sampleRate: Double) async -> PreparedBacking? {
+        let revision = app.backingRevision
         guard let track = await app.backingTrack(songID: phrase.songID),
-              let url = try? await app.store.backingAudioURL(songID: phrase.songID),
-              let tabTime = BackingAlignment.tabTime(ofBar: phrase.firstBar, in: song, trackIndex: phrase.trackIndex)
+              let url = try? await app.store.backingAudioURL(songID: phrase.songID)
+        else {
+            backingAvailable = false
+            return nil
+        }
+        backingAvailable = true
+        guard let segment = BackingAlignment.segment(for: track, song: song, trackIndex: phrase.trackIndex, timeline: timeline,
+                                                     countInDuration: countIn)
         else { return nil }
-        let segment = BackingAlignment.segment(for: track, phraseTabTime: tabTime, timeline: timeline, countInDuration: countIn)
         preparingBacking = true
         defer { preparingBacking = false }
         do {
             return try await BackingPreparer.prepare(segment, renderer: FileBackingRenderer(url: url), sampleRate: sampleRate)
         } catch {
-            app.alert = .backingFailed
+            // Once per alignment: not again at every speed change.
+            if failedBackingRevision != revision {
+                failedBackingRevision = revision
+                app.alert = (error as? BackingError) == .tooLong ? .backingTooLong : .backingFailed
+            }
             return nil
         }
     }
@@ -169,7 +186,13 @@ final class PracticeModel {
     func update(_ newSettings: PracticeSettings) {
         guard newSettings != settings, !isRunning else { return }
         settings = newSettings
-        Task { await scheduleRebuild() }
+        // Debounced: dragging the speed slider must not queue one backing render per step.
+        pendingUpdate?.cancel()
+        pendingUpdate = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.scheduleRebuild()
+        }
     }
 
     // MARK: - Control
@@ -211,7 +234,8 @@ final class PracticeModel {
         sync()
     }
 
-    func listen() {
+    func listen() async {
+        if runner == nil || builtBackingRevision != app.backingRevision { await scheduleRebuild() }
         do {
             try runner?.listen()
         } catch {

@@ -47,51 +47,95 @@ public struct BackingTrack: Sendable, Hashable, Codable {
     }
 }
 
+/// A contiguous stretch of the recording used by a pass.
+public struct BackingPiece: Sendable, Hashable {
+    /// Audio time (seconds into the file) where the piece starts; negative = silence before the file.
+    public var audioStart: Double
+    /// Output seconds (at the practised speed).
+    public var outputDuration: Double
+
+    public init(audioStart: Double, outputDuration: Double) {
+        self.audioStart = audioStart
+        self.outputDuration = outputDuration
+    }
+}
+
 /// Where the backing track must be played for a phrase take.
 public struct BackingSegment: Sendable, Hashable {
-    /// Audio time (seconds into the file) of the first sample to play: the count-in lead, then the phrase.
-    /// Negative values mean silence before the audio starts.
+    /// Audio time of the first sample of the count-in lead (the music just before the phrase).
     public var audioStart: Double
     /// Audio seconds consumed per output second (backing `rate` × practice speed): 0.5 plays at half speed.
     public var stretch: Double
     /// Output seconds before the phrase (the count-in), heard once per take.
     public var leadDuration: Double
-    /// Output seconds of one pass of the phrase (repeated when looping).
-    public var passDuration: Double
+    /// The pass, as pieces of the recording played one after the other. Usually one piece; more when the
+    /// phrase repeats bars in a different order from the whole song (a repeat that starts before the phrase).
+    public var pieces: [BackingPiece]
 
-    public init(audioStart: Double, stretch: Double, leadDuration: Double, passDuration: Double) {
+    public init(audioStart: Double, stretch: Double, leadDuration: Double, pieces: [BackingPiece]) {
         self.audioStart = audioStart
         self.stretch = stretch
         self.leadDuration = leadDuration
-        self.passDuration = passDuration
+        self.pieces = pieces
     }
 
-    /// Audio seconds covered (lead + one pass).
-    public var audioDuration: Double { (leadDuration + passDuration) * stretch }
+    /// Single-piece segment: the pass follows the lead in the recording.
+    public init(audioStart: Double, stretch: Double, leadDuration: Double, passDuration: Double) {
+        self.init(audioStart: audioStart, stretch: stretch, leadDuration: leadDuration,
+                  pieces: [BackingPiece(audioStart: audioStart + leadDuration * stretch, outputDuration: passDuration)])
+    }
+
+    /// Output seconds of one pass (repeated when looping).
+    public var passDuration: Double { pieces.reduce(0) { $0 + $1.outputDuration } }
 }
 
 public enum BackingAlignment {
+    private static func songTimeline(_ song: Song, trackIndex: Int) -> Timeline? {
+        guard !song.masterBars.isEmpty else { return nil }
+        return try? TimelineBuilder().build(song: song, trackIndex: trackIndex, bars: 0...(song.masterBars.count - 1), speed: 1)
+    }
+
     /// Tab time (seconds at 100% speed from the start of bar 1, repeats expanded) at which written bar `bar`
     /// (0-based) is first played; nil if the bar does not exist or is never played.
     public static func tabTime(ofBar bar: Int, in song: Song, trackIndex: Int) -> Double? {
-        guard !song.masterBars.isEmpty, song.masterBars.indices.contains(bar),
-              let timeline = try? TimelineBuilder().build(song: song, trackIndex: trackIndex,
-                                                          bars: 0...(song.masterBars.count - 1), speed: 1)
-        else { return nil }
+        guard song.masterBars.indices.contains(bar), let timeline = songTimeline(song, trackIndex: trackIndex) else { return nil }
         return timeline.bars.first { $0.barIndex == bar }?.startTime
     }
 
     /// The segment of the backing track for a phrase take.
+    ///
+    /// Each played bar of the phrase is matched, in order, with its next occurrence in the whole song (as the
+    /// recording plays it), starting from the first time the phrase's first bar is played. Consecutive bars
+    /// that are also consecutive in the recording form one piece.
     /// - Parameters:
-    ///   - phraseTabTime: `tabTime(ofBar: phrase.firstBar ...)`.
     ///   - timeline: the phrase timeline at the practised speed (`PracticeSession.timeline`).
     ///   - countInDuration: `PracticeSession.countInDuration` (0 for "Ascolta").
-    public static func segment(for track: BackingTrack, phraseTabTime: Double, timeline: Timeline,
-                               countInDuration: Double) -> BackingSegment {
+    /// - Returns: nil if the phrase's first bar is never played in the song.
+    public static func segment(for track: BackingTrack, song: Song, trackIndex: Int, timeline: Timeline,
+                               countInDuration: Double) -> BackingSegment? {
+        guard let first = timeline.bars.first, let whole = songTimeline(song, trackIndex: trackIndex),
+              var next = whole.bars.firstIndex(where: { $0.barIndex == first.barIndex })
+        else { return nil }
         let speed = timeline.speed > 0 ? timeline.speed : 1
         let stretch = track.rate * speed
+        var pieces: [BackingPiece] = []
+        for bar in timeline.bars {
+            let audio: Double
+            if let match = whole.bars[next...].firstIndex(where: { $0.barIndex == bar.barIndex }) {
+                audio = track.audioTime(atTabTime: whole.bars[match].startTime)
+                next = match + 1
+            } else if let last = pieces.last {
+                audio = last.audioStart + last.outputDuration * stretch          // not found: keep going
+            } else {
+                return nil
+            }
+            if let last = pieces.last, abs(last.audioStart + last.outputDuration * stretch - audio) < 1e-6 {
+                pieces[pieces.count - 1].outputDuration += bar.duration
+            } else {
+                pieces.append(BackingPiece(audioStart: audio, outputDuration: bar.duration))
+            }
+        }
         let lead = max(countInDuration, 0)
-        return BackingSegment(audioStart: track.audioTime(atTabTime: phraseTabTime) - lead * stretch,
-                              stretch: stretch, leadDuration: lead, passDuration: timeline.duration)
+        return BackingSegment(audioStart: pieces[0].audioStart - lead * stretch, stretch: stretch, leadDuration: lead, pieces: pieces)
     }
 }

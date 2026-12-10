@@ -44,9 +44,10 @@ final class PracticeFlowUITests: XCTestCase {
         align.tap()
         // The music of the fixture starts at 1 s: proposed as the start of bar 1.
         XCTAssertTrue(app.descendants(matching: .any)["backing.offset"].firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(LaunchUITests.text(of: "backing.offset", in: app).contains("1.0"))
-        app.buttons["+0.10 s"].firstMatch.tap()
-        XCTAssertTrue(LaunchUITests.text(of: "backing.offset", in: app).contains("1.1"))
+        let offset = { LaunchUITests.text(of: "backing.offset", in: app) }
+        XCTAssertTrue(offset().contains("1.0") || offset().contains("1,0"), offset())
+        app.buttons["backing.offsetNudge.3"].firstMatch.tap()                    // +0.10 s
+        XCTAssertTrue(offset().contains("1.1") || offset().contains("1,1"), offset())
         app.navigationBars.buttons["Fine"].firstMatch.tap()                    // common.done
 
         let save = app.buttons["song.savePhrase"].firstMatch
@@ -60,6 +61,10 @@ final class PracticeFlowUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 15))
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: start)
         waitForExpectations(timeout: 30)                                  // the backing is prepared first
+        // The backing was prepared for this phrase (indicator shown only when it will play).
+        let backingOn = app.descendants(matching: .any)["practice.backing"].firstMatch
+        for _ in 0..<3 where !backingOn.exists { app.swipeUp() }
+        XCTAssertTrue(backingOn.waitForExistence(timeout: 5))
         start.tap()
         let percentage = app.staticTexts["result.percentage"].firstMatch
         XCTAssertTrue(percentage.waitForExistence(timeout: 40))

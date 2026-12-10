@@ -18,7 +18,13 @@ final class BackingPreviewPlayer {
 
     var duration: Double { player?.duration ?? 0 }
 
-    func load(_ url: URL) {
+    /// - Parameter configureSession: true when the practice audio is not running yet: plays even with the
+    ///   silent switch on (the practice engine sets its own category later).
+    func load(_ url: URL, configureSession: Bool) {
+        if configureSession {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
         player = try? AVAudioPlayer(contentsOf: url)
         player?.prepareToPlay()
         time = 0
@@ -54,8 +60,16 @@ final class BackingPreviewPlayer {
         time = player.currentTime
     }
 
-    /// Time being heard now (the player clock, read when the user taps "segna").
-    var now: Double { player?.currentTime ?? time }
+    /// Average delay between hearing a beat and tapping on it while listening (anticipation included).
+    static let tapDelay = 0.05
+
+    /// Time to mark: while playing, what was *heard* when the user tapped (player time minus output latency
+    /// and tap delay); when paused, the exact position (scrubbed by hand).
+    var markTime: Double {
+        guard let player else { return time }
+        guard player.isPlaying else { return player.currentTime }
+        return max(0, player.currentTime - AVAudioSession.sharedInstance().outputLatency - Self.tapDelay)
+    }
 
     func stop() {
         pause()
@@ -134,9 +148,9 @@ struct BackingAlignView: View {
                 Text(verbatim: Self.seconds(track.offset)).monospacedDigit()
                     .accessibilityIdentifier("backing.offset")
             }
-            nudges([-0.1, -0.01, 0.01, 0.1]) { delta in change { $0.offset += delta } }
+            nudges([-0.1, -0.01, 0.01, 0.1], id: "backing.offsetNudge") { delta in change { $0.offset += delta } }
             Button("backing.markBarOne") {
-                let t = player.now
+                let t = player.markTime
                 change { $0.offset = t }
             }
             .accessibilityIdentifier("backing.markBarOne")
@@ -159,16 +173,16 @@ struct BackingAlignView: View {
         let bars = max(song?.masterBars.count ?? 1, 2)
         return Section {
             LabeledContent("backing.rate") {
-                Text(verbatim: String(format: "%.1f %%", track.rate * 100)).monospacedDigit()
+                Text(verbatim: track.rate.formatted(.percent.precision(.fractionLength(1)))).monospacedDigit()
                     .accessibilityIdentifier("backing.rate")
             }
-            nudges([-0.01, -0.001, 0.001, 0.01], percent: true) { delta in change { $0.rate += delta } }
+            nudges([-0.01, -0.001, 0.001, 0.01], percent: true, id: "backing.rateNudge") { delta in change { $0.rate += delta } }
             Stepper(value: $checkBar, in: 2...bars) { Text("backing.checkBar \(checkBar)") }
             Button("backing.playCheckBar") {
                 if let t = tabTime(ofBar: checkBar) { player.play(from: track.audioTime(atTabTime: t) - 2) }
             }
             Button("backing.markCheckBar") {
-                let heard = player.now
+                let heard = player.markTime
                 guard let t = tabTime(ofBar: checkBar),
                       let rate = BackingTrack.rate(offset: track.offset, barTabTime: t, barAudioTime: heard)
                 else { invalidSecondPoint = true; return }
@@ -182,16 +196,19 @@ struct BackingAlignView: View {
         }
     }
 
-    private func nudges(_ steps: [Double], percent: Bool = false, apply: @escaping (Double) -> Void) -> some View {
+    private func nudges(_ steps: [Double], percent: Bool = false, id: String, apply: @escaping (Double) -> Void) -> some View {
         HStack {
-            ForEach(steps, id: \.self) { step in
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 Button {
                     apply(step)
                 } label: {
-                    Text(verbatim: percent ? String(format: "%+.1f%%", step * 100) : String(format: "%+.2f s", step))
+                    Text(verbatim: percent
+                         ? step.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always()))
+                         : step.formatted(.number.precision(.fractionLength(2)).sign(strategy: .always())) + " s")
                         .monospacedDigit()
                 }
                 .buttonStyle(.bordered)
+                .accessibilityIdentifier(id + ".\(index)")
                 if step != steps.last { Spacer() }
             }
         }
@@ -203,7 +220,7 @@ struct BackingAlignView: View {
         song = try? await app.library.song(id: songID)
         trackIndex = song?.defaultTrackIndex ?? 0
         track = await app.backingTrack(songID: songID)
-        if let url = try? await app.store.backingAudioURL(songID: songID) { player.load(url) }
+        if let url = try? await app.store.backingAudioURL(songID: songID) { player.load(url, configureSession: app.audio == nil) }
         checkBar = min(9, max(song?.masterBars.count ?? 2, 2))
     }
 
@@ -217,7 +234,7 @@ struct BackingAlignView: View {
         edit(&updated)
         updated = updated.validated()
         track = updated
-        Task { await app.saveBacking(updated, songID: songID) }
+        app.saveBacking(updated, songID: songID)
     }
 
     static func clock(_ t: Double) -> String {
@@ -226,7 +243,7 @@ struct BackingAlignView: View {
         return String(format: "%d:%05.2f", minutes, total - Double(minutes * 60))
     }
 
-    static func seconds(_ t: Double) -> String { String(format: "%.2f s", t) }
+    static func seconds(_ t: Double) -> String { t.formatted(.number.precision(.fractionLength(2))) + " s" }
 }
 
 /// Backing track section of the song screen: import, alignment, removal.

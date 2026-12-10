@@ -8,7 +8,8 @@ public enum BackingFileError: Error, Sendable {
 
 /// Backing track from an audio file (MP3, M4A/AAC, WAV, AIFF...). Decoded with `AVAudioFile`; speed changes
 /// use `AVAudioUnitTimePitch` (pitch kept) in a private offline engine, never the live one.
-/// All work runs on a background task: call it from anywhere.
+/// All work runs on a background task: call it from anywhere. Memory: the decoded range is read in chunks
+/// straight into one mono array, and the output is written into one preallocated array.
 public struct FileBackingRenderer: BackingRenderer {
     public let url: URL
 
@@ -20,7 +21,7 @@ public struct FileBackingRenderer: BackingRenderer {
     public static func duration(of url: URL) -> Double? {
         guard let file = try? AVAudioFile(forReading: url) else { return nil }
         let rate = file.processingFormat.sampleRate
-        return rate > 0 ? Double(file.length) / rate : nil
+        return rate > 0 && file.length > 0 ? Double(file.length) / rate : nil
     }
 
     /// Where the music starts in the first `limit` seconds (a first guess for the alignment).
@@ -43,56 +44,64 @@ public struct FileBackingRenderer: BackingRenderer {
     func renderNow(from: Double, duration: Double, rate: Double, sampleRate: Double) throws -> [Float] {
         guard rate > 0, duration > 0, sampleRate > 0, from.isFinite else { return [] }
         let total = Int((duration / rate * sampleRate).rounded())
+        var out: [Float] = []
+        out.reserveCapacity(total)
         // Before the file starts: silence (the count-in of a phrase at the very beginning of the song).
         let silenceAudio = max(0, -from)
         let silenceFrames = min(total, Int((silenceAudio / rate * sampleRate).rounded()))
-        var out = [Float](repeating: 0, count: silenceFrames)
+        out.append(contentsOf: repeatElement(0, count: silenceFrames))
         let readable = duration - silenceAudio
-        if readable > 0 {
+        if readable > 0 && out.count < total {
             let mono = try readMono(from: max(0, from), duration: readable)
-            let wanted = total - silenceFrames
             if !mono.samples.isEmpty {
-                out += try stretch(mono.samples, sourceRate: mono.sampleRate, rate: rate, outputRate: sampleRate, frames: wanted)
+                try stretch(mono.samples, sourceRate: mono.sampleRate, rate: rate, outputRate: sampleRate,
+                            frames: total - out.count, into: &out)
             }
         }
-        if out.count < total { out += [Float](repeating: 0, count: total - out.count) }
-        return Array(out.prefix(total))
+        if out.count < total { out.append(contentsOf: repeatElement(0, count: total - out.count)) }
+        if out.count > total { out.removeLast(out.count - total) }
+        return out
     }
 
-    /// Mono samples of `from ..< from + duration` (clipped to the file), at the file's sample rate.
+    /// Mono samples of `from ..< from + duration` (clipped to the file), at the file's sample rate, read in chunks.
     func readMono(from: Double, duration: Double) throws -> (samples: [Float], sampleRate: Double) {
         let file: AVAudioFile
         do { file = try AVAudioFile(forReading: url) } catch { throw BackingFileError.unreadable }
         let format = file.processingFormat
         let rate = format.sampleRate
-        guard rate > 0 else { throw BackingFileError.unreadable }
+        let channels = Int(format.channelCount)
+        guard rate > 0, channels > 0 else { throw BackingFileError.unreadable }
         let start = min(file.length, AVAudioFramePosition((max(0, from) * rate).rounded()))
         let end = min(file.length, AVAudioFramePosition(((from + duration) * rate).rounded(.up)))
         guard end > start else { return ([], rate) }
-        let count = AVAudioFrameCount(end - start)
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count) else { throw BackingFileError.unreadable }
+        let chunk: AVAudioFrameCount = 16_384
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else { throw BackingFileError.unreadable }
+        var mono: [Float] = []
+        mono.reserveCapacity(Int(end - start))
         file.framePosition = start
-        do { try file.read(into: buffer, frameCount: count) } catch { throw BackingFileError.unreadable }
-        let frames = Int(buffer.frameLength)
-        let channels = Int(format.channelCount)
-        guard let data = buffer.floatChannelData, channels > 0 else { throw BackingFileError.unreadable }
-        var mono = [Float](repeating: 0, count: frames)
-        for c in 0..<channels {
-            let p = data[c]
-            for i in 0..<frames { mono[i] += p[i] }
-        }
-        if channels > 1 {
-            let scale = 1 / Float(channels)
-            for i in 0..<frames { mono[i] *= scale }
+        let scale = 1 / Float(channels)
+        while file.framePosition < end {
+            let wanted = AVAudioFrameCount(min(AVAudioFramePosition(chunk), end - file.framePosition))
+            do { try file.read(into: buffer, frameCount: wanted) } catch { throw BackingFileError.unreadable }
+            let frames = Int(buffer.frameLength)
+            guard frames > 0, let data = buffer.floatChannelData else { break }
+            for i in 0..<frames {
+                var sum: Float = 0
+                for c in 0..<channels { sum += data[c][i] }
+                mono.append(sum * scale)
+            }
         }
         return (mono, rate)
     }
 
-    /// Plays `samples` `rate` times faster (pitch kept) and converts to `outputRate`; exactly `frames` frames.
-    func stretch(_ samples: [Float], sourceRate: Double, rate: Double, outputRate: Double, frames: Int) throws -> [Float] {
-        guard frames > 0 else { return [] }
+    /// Plays `samples` `rate` times faster (pitch kept), converts to `outputRate` and appends `frames` frames
+    /// (fewer if the audio ends) to `out`.
+    func stretch(_ samples: [Float], sourceRate: Double, rate: Double, outputRate: Double, frames: Int,
+                 into out: inout [Float]) throws {
+        guard frames > 0 else { return }
         if abs(rate - 1) < 1e-9 && sourceRate == outputRate {
-            return Array(samples.prefix(frames)) + [Float](repeating: 0, count: max(0, frames - samples.count))
+            out.append(contentsOf: samples.prefix(frames))
+            return
         }
         guard let sourceFormat = AVAudioFormat(standardFormatWithSampleRate: sourceRate, channels: 1),
               let outputFormat = AVAudioFormat(standardFormatWithSampleRate: outputRate, channels: 1),
@@ -113,41 +122,47 @@ public struct FileBackingRenderer: BackingRenderer {
         engine.connect(timePitch, to: engine.mainMixerNode, format: sourceFormat)
         do {
             try engine.enableManualRenderingMode(.offline, format: outputFormat, maximumFrameCount: 4096)
-            try engine.start()
         } catch {
             throw BackingFileError.renderFailed
         }
+        // The mixer→output link was made with the hardware format before offline mode: make it explicit.
+        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: outputFormat)
+        do { try engine.start() } catch { throw BackingFileError.renderFailed }
         defer { engine.stop() }
         player.scheduleBuffer(input, at: nil)
         player.play()
 
-        // The time-pitch unit delays its output: drop that much so the backing stays aligned with the tab.
-        let latency = timePitch.auAudioUnit.latency
-        let skip = latency > 0 && latency < 1 ? Int((latency * outputRate).rounded()) : 0
         guard let block = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat,
                                            frameCapacity: engine.manualRenderingMaximumFrameCount)
         else { throw BackingFileError.renderFailed }
-        var out: [Float] = []
-        out.reserveCapacity(frames + skip)
-        var attempts = 0
-        while out.count < frames + skip {
-            let wanted = AVAudioFrameCount(min(Int(block.frameCapacity), frames + skip - out.count))
+        // The time-pitch unit delays its output: render that much first and drop it, so the backing stays
+        // aligned with the tab.
+        let latency = timePitch.auAudioUnit.latency
+        var skip = latency > 0 && latency < 1 ? Int((latency * outputRate).rounded()) : 0
+        var produced = 0
+        var stalls = 0
+        while produced < frames {
+            let wanted = AVAudioFrameCount(min(Int(block.frameCapacity), skip > 0 ? skip : frames - produced))
             let status: AVAudioEngineManualRenderingStatus
             do { status = try engine.renderOffline(wanted, to: block) } catch { throw BackingFileError.renderFailed }
             switch status {
             case .success:
                 let n = Int(block.frameLength)
-                out.append(contentsOf: UnsafeBufferPointer(start: block.floatChannelData![0], count: n))
-                attempts = 0
+                if skip > 0 {
+                    skip -= min(skip, n)
+                } else {
+                    out.append(contentsOf: UnsafeBufferPointer(start: block.floatChannelData![0], count: n))
+                    produced += n
+                }
+                stalls = 0
             case .insufficientDataFromInputNode, .cannotDoInCurrentContext:
-                attempts += 1
-                if attempts > 100 { throw BackingFileError.renderFailed }
+                stalls += 1
+                if stalls > 100 { throw BackingFileError.renderFailed }
             case .error:
                 throw BackingFileError.renderFailed
             @unknown default:
                 throw BackingFileError.renderFailed
             }
         }
-        return Array(out[skip..<(frames + skip)])
     }
 }

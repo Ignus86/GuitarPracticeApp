@@ -40,7 +40,7 @@ struct PracticeView: View {
             }
             ToolbarItem(placement: .secondaryAction) {
                 Button { showingAlignment = true } label: { Label("backing.align", systemImage: "metronome") }
-                    .disabled((model?.isRunning ?? true) || !(model?.hasBacking ?? false))
+                    .disabled((model?.isRunning ?? true) || !(model?.backingAvailable ?? false))
             }
             ToolbarItem(placement: .secondaryAction) {
                 NavigationLink(value: Route.history(phrase)) { Label("practice.history", systemImage: "list.bullet") }
@@ -149,7 +149,7 @@ struct PracticeView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.isReady)
                     .accessibilityIdentifier("practice.start")
-                Button { model.listen() } label: { Label("practice.listen", systemImage: "ear") }
+                Button { Task { await model.listen() } } label: { Label("practice.listen", systemImage: "ear") }
                     .disabled(!model.isReady)
                     .accessibilityIdentifier("practice.listen")
             }
@@ -179,6 +179,11 @@ struct PracticeView: View {
                 Toggle("practice.guide", isOn: settings.guide)
                 Toggle("practice.loop", isOn: settings.loop)
                     .accessibilityIdentifier("practice.loop")
+                if model.hasBacking {
+                    Label("practice.backingOn", systemImage: "music.note.list")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("practice.backing")
+                }
             }
             .disabled(model.isRunning)
             if !model.diagnosticURLs.isEmpty {

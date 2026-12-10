@@ -33,8 +33,9 @@ struct BackingRenderTests {
                                                          sampleRate: 48_000)
         #expect(prepared.lead.count == 48_000)
         #expect(prepared.pass.count == 96_000)
-        #expect(prepared.pass[0] == 0.5)
-        #expect(prepared.pass.last == 0)                                   // faded: no click when looping
+        #expect(prepared.pass[200] == 0.5)
+        #expect(prepared.pass[0] == 0)                                     // faded in
+        #expect(prepared.pass[prepared.pass.count - 1] == 0)                                   // faded: no click when looping
     }
 
     @Test func shortRecordingIsPaddedWithSilence() async throws {
@@ -42,7 +43,27 @@ struct BackingRenderTests {
         let prepared = try await BackingPreparer.prepare(segment, renderer: SampleBackingRenderer(samples: [1, 1], sampleRate: 100),
                                                          sampleRate: 100)
         #expect(prepared.pass.count == 100)
-        #expect(prepared.lead.isEmpty)
+        #expect(prepared.lead.count == 0)
+    }
+
+    @Test func passPiecesComeFromTheirOwnPlaceInTheRecording() async throws {
+        // Recording: second n has value n. Lead 1 s from 2 s; pass = 1 s from 4 s, then 2 s from 8 s.
+        let source = (0..<1200).map { Float($0 / 100) }
+        let segment = BackingSegment(audioStart: 2, stretch: 1, leadDuration: 1,
+                                     pieces: [BackingPiece(audioStart: 4, outputDuration: 1), BackingPiece(audioStart: 8, outputDuration: 2)])
+        let prepared = try await BackingPreparer.prepare(segment, renderer: SampleBackingRenderer(samples: source, sampleRate: 100),
+                                                         sampleRate: 100)
+        #expect(prepared.lead.count == 100 && prepared.lead[50] == 2)
+        #expect(prepared.pass.count == 300)
+        #expect(prepared.pass[50] == 4)
+        #expect(prepared.pass[150] == 8 && prepared.pass[250] == 9)
+    }
+
+    @Test func tooLongBackingIsRefused() async {
+        let segment = BackingSegment(audioStart: 0, stretch: 1, leadDuration: 0, passDuration: BackingPreparer.maxSeconds + 1)
+        await #expect(throws: BackingError.tooLong) {
+            _ = try await BackingPreparer.prepare(segment, renderer: SampleBackingRenderer(samples: [], sampleRate: 100), sampleRate: 100)
+        }
     }
 
     @Test func firstSoundFindsWhereTheMusicStarts() {
@@ -80,6 +101,27 @@ struct BackingRunnerTests {
         #expect(value(io, at: start + countIn + pass + 0.05) == 0.5)        // looped
         await runner.stop()
         #expect(isSilent(io))
+        await runner.close()
+    }
+
+    @Test func resumeAfterAPausePlaysTheLeadAgain() async throws {
+        let settings = PracticeSettings(loop: true, metronome: false, guide: false)
+        let session = try PracticeSession(song: song(), phrase: phrase, settings: settings, sampleRate: sr)
+        let countIn = session.countInDuration, pass = session.timeline.duration
+        let backing = PreparedBacking(lead: [Float](repeating: 0.25, count: Int((countIn * sr).rounded())),
+                                      pass: [Float](repeating: 0.5, count: Int((pass * sr).rounded())))
+        let io = FakeAudioIO(sampleRate: sr, blockSize: 128)
+        io.feed([Float](repeating: 0, count: Int((2 * countIn + 2 * pass + 4) * sr)))
+        let runner = PracticeRunner(audio: io, session: session, automaticUpdates: false, backing: backing)
+        try await runner.start()
+        io.pump(blocks: Int((countIn + 1) * sr) / 128)
+        await runner.pause()
+        #expect(isSilent(io))                                               // nothing plays while paused
+        let resumeAt = io.earliestScheduleTime(lead: io.latency.scheduleLead)
+        try await runner.resume()
+        io.pump(blocks: Int((resumeAt - io.streamTime + countIn + 0.5) * sr) / 128 + 1)
+        #expect(value(io, at: resumeAt + 0.05) == 0.25)                     // lead again under the new count-in
+        #expect(value(io, at: resumeAt + countIn + 0.05) == 0.5)
         await runner.close()
     }
 

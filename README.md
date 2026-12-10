@@ -14,7 +14,7 @@ il segnale pulito (prima di ToneX) e dà un punteggio nota per nota.
   scarto medio e battute con più errori; storico dei tentativi.
 - Base MP3 (o M4A/WAV) per brano, allineata a mano alla tablatura (inizio della battuta 1 e tempo), che segue
   frase, velocità (senza cambiare intonazione) e loop.
-- ToneX: scelta del plugin, sua interfaccia per il preset, stato ricordato; tre volumi; indicatore di livello;
+- ToneX: scelta del plugin, sua interfaccia per il preset, stato ricordato; quattro volumi (chitarra, metronomo, guida, base); indicatore di livello;
   calibrazione della latenza; pausa e ripresa su chiamate e iRig scollegato.
 - Modalità diagnostica nascosta che esporta il segnale pulito per creare nuovi test.
 

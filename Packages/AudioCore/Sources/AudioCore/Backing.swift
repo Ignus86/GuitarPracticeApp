@@ -12,33 +12,64 @@ public protocol BackingRenderer: Sendable {
 }
 
 /// Backing audio ready for a take: the count-in lead (played once) and one pass (repeated when looping).
+/// Stored once; every take schedules the same samples without copying them.
 public struct PreparedBacking: Sendable {
-    public var lead: [Float]
-    public var pass: [Float]
+    public let lead: AudioSamples
+    public let pass: AudioSamples
 
     public init(lead: [Float], pass: [Float]) {
-        self.lead = lead
-        self.pass = pass
+        self.lead = AudioSamples(lead)
+        self.pass = AudioSamples(pass)
     }
+}
+
+public enum BackingError: Error, Sendable, Equatable {
+    /// Lead + pass longer than `BackingPreparer.maxSeconds` (memory).
+    case tooLong
 }
 
 public enum BackingPreparer {
     /// Fade at the end of a pass so a loop does not click.
     static let fadeSeconds = 0.01
+    /// Short fade-in at the start of a pass (the loop point), barely audible on the first beat.
+    static let fadeInSeconds = 0.003
+    /// Longest backing prepared for one take (lead + pass at the practised speed): ~92 MB of mono floats at
+    /// 48 kHz. Longer phrases play without the backing.
+    public static let maxSeconds = 480.0
 
-    /// Renders the segment of a take and splits it into lead and pass at exact frame counts.
+    /// Renders the lead and every piece of the pass, at exact frame counts.
     public static func prepare(_ segment: BackingSegment, renderer: any BackingRenderer,
                                sampleRate: Double) async throws -> PreparedBacking {
+        guard segment.leadDuration + segment.passDuration <= maxSeconds else { throw BackingError.tooLong }
         let leadFrames = max(0, Int((segment.leadDuration * sampleRate).rounded()))
-        let passFrames = max(0, Int((segment.passDuration * sampleRate).rounded()))
-        var audio = try await renderer.render(from: segment.audioStart, duration: segment.audioDuration,
+        let lead = try await render(from: segment.audioStart, frames: leadFrames, segment: segment, renderer: renderer,
+                                    sampleRate: sampleRate)
+        var pass: [Float] = []
+        pass.reserveCapacity(Int((segment.passDuration * sampleRate).rounded()) + segment.pieces.count)
+        var elapsed = 0.0
+        for piece in segment.pieces {
+            try Task.checkCancellation()
+            // Frame count from the running total, so rounding never accumulates across pieces.
+            elapsed += piece.outputDuration
+            let frames = max(0, Int((elapsed * sampleRate).rounded()) - pass.count)
+            pass += try await render(from: piece.audioStart, frames: frames, segment: segment, renderer: renderer,
+                                     sampleRate: sampleRate)
+        }
+        let fadeOut = min(pass.count, Int(fadeSeconds * sampleRate))
+        for i in 0..<fadeOut { pass[pass.count - 1 - i] *= Float(i) / Float(max(fadeOut, 1)) }
+        let fadeIn = min(pass.count, Int(fadeInSeconds * sampleRate))
+        for i in 0..<fadeIn { pass[i] *= Float(i) / Float(max(fadeIn, 1)) }
+        return PreparedBacking(lead: lead, pass: pass)
+    }
+
+    private static func render(from: Double, frames: Int, segment: BackingSegment, renderer: any BackingRenderer,
+                               sampleRate: Double) async throws -> [Float] {
+        guard frames > 0 else { return [] }
+        var audio = try await renderer.render(from: from, duration: Double(frames) / sampleRate * segment.stretch,
                                               rate: segment.stretch, sampleRate: sampleRate)
-        let total = leadFrames + passFrames
-        if audio.count < total { audio += [Float](repeating: 0, count: total - audio.count) }
-        var pass = Array(audio[leadFrames..<total])
-        let fade = min(pass.count, Int(fadeSeconds * sampleRate))
-        for i in 0..<fade { pass[pass.count - 1 - i] *= Float(i) / Float(max(fade, 1)) }
-        return PreparedBacking(lead: Array(audio[0..<leadFrames]), pass: pass)
+        if audio.count > frames { audio.removeLast(audio.count - frames) }
+        if audio.count < frames { audio += [Float](repeating: 0, count: frames - audio.count) }
+        return audio
     }
 
     /// Where the music starts in a recording (first 10 ms window above 10% of the loudest one), for a first

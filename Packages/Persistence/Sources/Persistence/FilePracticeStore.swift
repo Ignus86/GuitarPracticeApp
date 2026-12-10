@@ -243,7 +243,7 @@ public actor FilePracticeStore: PracticeStore {
     public func backingTrack(songID: String) throws -> BackingTrack? {
         guard let data = try? Data(contentsOf: backingInfoURL(songID)),
               try backingAudioURLs(songID).first != nil else { return nil }
-        return try Self.decodeMigrated(Versioned<BackingTrack>.self, from: data, kind: .manifest).value.validated()
+        return try Self.decodeMigrated(Versioned<BackingTrack>.self, from: data, kind: .backing).value.validated()
     }
 
     public func backingAudioURL(songID: String) throws -> URL? {

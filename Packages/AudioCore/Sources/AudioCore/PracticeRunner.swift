@@ -164,12 +164,12 @@ public final class PracticeRunner {
     /// The backing track follows the plan: the lead under the count-in, then the same pass every loop.
     private func applyBacking(_ plan: PracticeSchedule, lead: Bool) {
         guard let backing else { return }
-        if lead, plan.countInDuration > 0, !backing.lead.isEmpty {
-            audio.mixer.set(ScheduledAudio(start: plan.takeStart, samples: backing.lead), for: .backingLead)
+        if lead, plan.countInDuration > 0, backing.lead.count > 0 {
+            audio.mixer.set(ScheduledAudio(start: plan.takeStart, storage: backing.lead), for: .backingLead)
         } else {
             audio.mixer.set(nil, for: .backingLead)
         }
-        audio.mixer.set(ScheduledAudio(start: plan.firstPassStart, samples: backing.pass, period: plan.passDuration,
+        audio.mixer.set(ScheduledAudio(start: plan.firstPassStart, storage: backing.pass, period: plan.passDuration,
                                        repeats: plan.passCount ?? 0), for: .backing)
     }
 

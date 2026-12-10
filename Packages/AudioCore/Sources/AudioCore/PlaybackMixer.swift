@@ -1,6 +1,24 @@
 import CAtomics
 import Foundation
 
+/// Immutable samples, shareable by several `ScheduledAudio` (a long backing track is copied once, then
+/// scheduled at every take without copying again).
+public final class AudioSamples: @unchecked Sendable {
+    let buffer: UnsafeMutableBufferPointer<Float>
+
+    public init(_ source: [Float]) {
+        buffer = .allocate(capacity: max(source.count, 1))
+        _ = buffer.initialize(from: source)
+        if source.isEmpty { buffer[0] = 0 }
+        count = source.count
+    }
+
+    deinit { buffer.deallocate() }
+
+    public let count: Int
+    public subscript(index: Int) -> Float { buffer[index] }
+}
+
 /// Immutable audio to play at a given stream time, optionally repeating (metronome and guide per loop pass).
 public final class ScheduledAudio: @unchecked Sendable {
     /// Stream time of the first sample.
@@ -9,18 +27,21 @@ public final class ScheduledAudio: @unchecked Sendable {
     public let period: Double
     /// Number of plays (0 = unlimited while repeating).
     public let repeats: Int
+    /// Kept alive while scheduled; the render callback only uses `samples` (no retain/release).
+    private let storage: AudioSamples
     let samples: UnsafeMutableBufferPointer<Float>
 
-    public init(start: Double, samples source: [Float], period: Double = 0, repeats: Int = 1) {
+    public convenience init(start: Double, samples source: [Float], period: Double = 0, repeats: Int = 1) {
+        self.init(start: start, storage: AudioSamples(source), period: period, repeats: repeats)
+    }
+
+    public init(start: Double, storage: AudioSamples, period: Double = 0, repeats: Int = 1) {
         self.start = start
         self.period = max(period, 0)
         self.repeats = max(repeats, 0)
-        samples = .allocate(capacity: max(source.count, 1))
-        _ = samples.initialize(from: source)
-        if source.isEmpty { samples[0] = 0 }
+        self.storage = storage
+        samples = storage.buffer
     }
-
-    deinit { samples.deallocate() }
 
     var count: Int { samples.count }
 }
