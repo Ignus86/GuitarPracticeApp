@@ -31,3 +31,7 @@ void *catomic_ptr_load_acquire(const catomic_ptr *a) {
 void *catomic_ptr_exchange(catomic_ptr *a, void *v) {
     return atomic_exchange_explicit((_Atomic(void *) *)&a->value, v, memory_order_acq_rel);
 }
+
+void catomic_fence(void) {
+    atomic_thread_fence(memory_order_seq_cst);
+}

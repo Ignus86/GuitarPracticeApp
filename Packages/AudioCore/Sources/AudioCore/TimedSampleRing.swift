@@ -15,6 +15,7 @@ public final class TimedSampleRing: @unchecked Sendable {
     private let stampFrames: UnsafeMutablePointer<Int64>
     private let stampTimes: UnsafeMutablePointer<Double>
     private let writeIndex: UnsafeMutablePointer<catomic_int64>      // frames written so far
+    private let pendingIndex: UnsafeMutablePointer<catomic_int64>    // frames being written (≥ writeIndex)
     private let stampWriteIndex: UnsafeMutablePointer<catomic_int64>
     private var readIndex: Int64 = 0                                   // consumer only
     private var stampReadIndex: Int64 = 0
@@ -35,6 +36,8 @@ public final class TimedSampleRing: @unchecked Sendable {
         stampTimes.initialize(repeating: 0, count: stampCapacity)
         writeIndex = .allocate(capacity: 1)
         catomic_int64_init(writeIndex, 0)
+        pendingIndex = .allocate(capacity: 1)
+        catomic_int64_init(pendingIndex, 0)
         stampWriteIndex = .allocate(capacity: 1)
         catomic_int64_init(stampWriteIndex, 0)
     }
@@ -44,6 +47,7 @@ public final class TimedSampleRing: @unchecked Sendable {
         stampFrames.deallocate()
         stampTimes.deallocate()
         writeIndex.deallocate()
+        pendingIndex.deallocate()
         stampWriteIndex.deallocate()
     }
 
@@ -60,6 +64,10 @@ public final class TimedSampleRing: @unchecked Sendable {
         stampTimes[slot] = time
         catomic_int64_store_release(stampWriteIndex, s + 1)
 
+        // Announce the frames about to be overwritten before touching the samples (an acquire-release
+        // read-modify-write: the copy below cannot move before it), so a reader copying old data at the
+        // same time can tell its copy may be torn.
+        catomic_int64_fetch_add(pendingIndex, Int64(count))
         var copied = 0
         while copied < count {
             let position = Int((start + Int64(copied)) & Int64(mask))
@@ -102,8 +110,11 @@ public final class TimedSampleRing: @unchecked Sendable {
                 copied += chunk
             }
         }
-        // If the producer lapped us while copying, the beginning of the copy may be torn: drop it.
-        let after = catomic_int64_load_acquire(writeIndex)
+        // If the producer lapped us while copying (including a write still in progress, announced in
+        // `pendingIndex`), the beginning of the copy may be torn: drop it. The fence keeps the copy's
+        // reads before this check.
+        catomic_fence()
+        let after = catomic_int64_load_acquire(pendingIndex)
         let firstValid = after - Int64(capacity)
         var start = readIndex
         if firstValid > readIndex {

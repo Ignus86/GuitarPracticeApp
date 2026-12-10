@@ -19,4 +19,7 @@ void catomic_ptr_init(catomic_ptr *a, void *v);
 void *catomic_ptr_load_acquire(const catomic_ptr *a);
 void *catomic_ptr_exchange(catomic_ptr *a, void *v);
 
+/// Full memory barrier (orders every load and store before it against every one after it).
+void catomic_fence(void);
+
 #endif
