@@ -21,6 +21,8 @@ public struct PerformedNote: Sendable, Hashable {
     public var isDead: Bool
     /// Keep sounding after `duration` instead of being damped (overlapping notes).
     public var letRing: Bool
+    /// Extra ringing (seconds) after `duration` before damping; curves still follow `duration`.
+    public var ringExtra: Double = 0
     /// String number: a new note on the same string stops the previous one unless it lets ring.
     public var string: Int
     /// Peak amplitude, 0...1.
@@ -70,18 +72,19 @@ public struct ErrorInjection: Sendable {
     public var detuneCents: Double
     /// Extra detuning of single strings in cents, by string number.
     public var stringDetuneCents: [Int: Double]
-    /// Every note keeps ringing under the next one (two notes overlapping).
-    public var overlapNotes: Bool
+    /// Every note keeps ringing this long (seconds) past its written end, under the next note on another
+    /// string (two notes overlapping). A note on the same string still stops it.
+    public var overlapSeconds: Double
     /// Background white noise level (linear amplitude, e.g. 0.01 ≈ -40 dBFS).
     public var noiseLevel: Double
 
     public init(noteErrors: [Int: NoteError] = [:], extraNotes: [PerformedNote] = [], detuneCents: Double = 0,
-                stringDetuneCents: [Int: Double] = [:], overlapNotes: Bool = false, noiseLevel: Double = 0) {
+                stringDetuneCents: [Int: Double] = [:], overlapSeconds: Double = 0, noiseLevel: Double = 0) {
         self.noteErrors = noteErrors
         self.extraNotes = extraNotes
         self.detuneCents = detuneCents
         self.stringDetuneCents = stringDetuneCents
-        self.overlapNotes = overlapNotes
+        self.overlapSeconds = overlapSeconds
         self.noiseLevel = noiseLevel
     }
 
@@ -111,10 +114,11 @@ public enum Performance {
                 bend: note.techniques.bend, vibrato: note.techniques.vibrato,
                 isLegato: note.attack == .legato, isPalmMuted: note.techniques.isPalmMuted,
                 isDead: note.techniques.isDeadNote,
-                letRing: errors.overlapNotes || note.techniques.isLetRing,
+                letRing: note.techniques.isLetRing,
                 string: note.string,
                 velocity: note.techniques.isGhost ? config.ghostVelocity : config.velocity
             )
+            p.ringExtra = max(errors.overlapSeconds, 0)
             if note.techniques.harmonic != nil { p.pitch += 12 }
             for mistake in mistakes {
                 switch mistake {

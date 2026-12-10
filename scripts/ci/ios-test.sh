@@ -25,17 +25,22 @@ print("Using %s (iOS %d.%d)" % (name, *v), file=sys.stderr)
 print(udid)
 ')
 
-rm -rf build/TestResults.xcresult
+rm -rf build/*.xcresult
 
 FORMATTER="cat"
 if command -v xcbeautify >/dev/null 2>&1; then
   FORMATTER="xcbeautify --renderer github-actions"
 fi
 
-xcodebuild test \
-  -project GuitarPractice.xcodeproj \
-  -scheme GuitarPractice \
-  -destination "id=$UDID" \
-  -derivedDataPath build/DerivedData \
-  -resultBundlePath build/TestResults.xcresult \
-  | $FORMATTER
+COMMON=(-project GuitarPractice.xcodeproj -scheme GuitarPractice -destination "id=$UDID" -derivedDataPath build/DerivedData)
+
+xcodebuild build-for-testing "${COMMON[@]}" | $FORMATTER
+
+# Unit tests: no retries, a failure is a real failure.
+xcodebuild test-without-building "${COMMON[@]}" -only-testing:GuitarPracticeTests \
+  -resultBundlePath build/UnitTests.xcresult | $FORMATTER
+
+# UI tests: up to 3 runs, because hosted simulators occasionally refuse to launch the app.
+xcodebuild test-without-building "${COMMON[@]}" -only-testing:GuitarPracticeUITests \
+  -retry-tests-on-failure -test-iterations 3 \
+  -resultBundlePath build/UITests.xcresult | $FORMATTER

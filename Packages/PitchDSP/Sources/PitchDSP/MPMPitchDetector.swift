@@ -4,6 +4,14 @@ public struct PitchEstimate: Sendable, Hashable {
     public var frequency: Double
     /// NSDF peak height, 0...1 (1 = perfectly periodic).
     public var clarity: Double
+    /// Other NSDF key maxima at shorter lags (higher pitches) with clarity ≥ 0.5.
+    public var alternatives: [PitchEstimate] = []
+
+    public init(frequency: Double, clarity: Double, alternatives: [PitchEstimate] = []) {
+        self.frequency = frequency
+        self.clarity = clarity
+        self.alternatives = alternatives
+    }
 
     public var midi: Double { 69 + 12 * log2(frequency / 440) }
 }
@@ -21,6 +29,7 @@ public final class MPMPitchDetector {
     private var real: [Float]
     private var imag: [Float]
     private var nsdf: [Double]
+    private var centered: [Float]
 
     public init(sampleRate: Double, config: PitchDSPConfig, fftFactory: FFTFactory = RadixTwoFFT.factory) {
         self.sampleRate = sampleRate
@@ -33,6 +42,7 @@ public final class MPMPitchDetector {
         real = [Float](repeating: 0, count: fft.size)
         imag = [Float](repeating: 0, count: fft.size)
         nsdf = [Double](repeating: 0, count: window)
+        centered = [Float](repeating: 0, count: window)
     }
 
     /// Estimates the pitch of the last `windowSize` samples of `frame` (shorter input returns nil).
@@ -41,12 +51,19 @@ public final class MPMPitchDetector {
         let x = frame.suffix(windowSize)
         let n = windowSize
 
+        // Remove the window mean: a DC offset (interface offset, decaying excitation) keeps the NSDF
+        // positive at every lag, so no key maximum would be found.
+        var sum = 0.0
+        for v in x { sum += Double(v) }
+        let mean = Float(sum / Double(n))
+        for (i, v) in x.enumerated() { centered[i] = v - mean }
+
         // Autocorrelation r(τ) via FFT of the zero-padded window.
         var energy = 0.0
-        for (i, v) in x.enumerated() {
-            real[i] = v
+        for i in 0..<n {
+            real[i] = centered[i]
             imag[i] = 0
-            energy += Double(v) * Double(v)
+            energy += Double(centered[i]) * Double(centered[i])
         }
         guard energy > 1e-12 else { return nil }
         for i in n..<fft.size { real[i] = 0; imag[i] = 0 }
@@ -59,11 +76,10 @@ public final class MPMPitchDetector {
         let scale = 1 / Double(fft.size)
 
         // NSDF n(τ) = 2 r(τ) / m(τ), with m(τ) = Σ x_j² + x_{j+τ}² updated incrementally.
-        let start = x.startIndex
         var m = 2 * energy
         for tau in 0..<min(maxLag + 2, n) {
             if tau > 0 {
-                let a = Double(x[start + tau - 1]), b = Double(x[start + n - tau])
+                let a = Double(centered[tau - 1]), b = Double(centered[n - tau])
                 m -= a * a + b * b
             }
             nsdf[tau] = m > 1e-12 ? 2 * Double(real[tau]) * scale / m : 0
@@ -86,10 +102,16 @@ public final class MPMPitchDetector {
         guard let highest = peaks.map(\.value).max(), highest > 0 else { return nil }
         guard let chosen = peaks.first(where: { $0.value >= k * highest }) else { return nil }
 
-        // Parabolic interpolation around the chosen lag.
-        let i = chosen.lag
+        guard var best = refined(chosen.lag, n: n) else { return nil }
+        // Shorter-lag peaks: candidate higher pitches when the chosen one is the common period of two notes.
+        best.alternatives = peaks.filter { $0.lag < chosen.lag && $0.value >= 0.5 }.compactMap { refined($0.lag, n: n) }
+        return best
+    }
+
+    /// Parabolic interpolation around a key maximum.
+    private func refined(_ i: Int, n: Int) -> PitchEstimate? {
         var lag = Double(i)
-        var value = chosen.value
+        var value = nsdf[i]
         if i > 0 && i + 1 < n {
             let (a, b, c) = (nsdf[i - 1], nsdf[i], nsdf[i + 1])
             let denom = a - 2 * b + c
