@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [TabModel, TabImport, Timeline, TabSynth, PitchDSP, Scoring, IntegrationTests, PracticeCore]
+        package: [TabModel, TabImport, Timeline, TabSynth, PitchDSP, Scoring, IntegrationTests, PracticeCore, AudioCore]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/cache@v6
@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [TabModel, TabImport, Timeline, TabSynth, PitchDSP, Scoring, IntegrationTests, PracticeCore]
+        package: [TabModel, TabImport, Timeline, TabSynth, PitchDSP, Scoring, IntegrationTests, PracticeCore, AudioCore]
     steps:
       - uses: actions/checkout@v5
       - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
