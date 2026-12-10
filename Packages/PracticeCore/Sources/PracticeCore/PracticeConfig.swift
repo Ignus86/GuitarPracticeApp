@@ -30,6 +30,8 @@ public struct PracticeConfig: Sendable, Hashable, Codable {
     /// Values from the editable file, clamped to safe ranges.
     public func validated() -> PracticeConfig {
         var c = self
+        c.timeline = timeline.validated()
+        c.synth = synth.validated()
         c.pitch = pitch.validated()
         c.scoring = scoring.validated()
         c.countInBars = min(max(countInBars, 0), 4)
@@ -38,36 +40,67 @@ public struct PracticeConfig: Sendable, Hashable, Codable {
     }
 
     /// How long after a note the detector reports it (picked notes are confirmed after their pitch window).
+    /// Used for live judging.
     public var detectorDelay: Double {
         let p = pitch.validated()
         return p.pitchEnd + p.pitchWindow / 2 + p.hop
     }
 
-    private enum CodingKeys: String, CodingKey { case timeline, pitch, scoring, synth, countInBars, liveMargin }
+    /// Worst-case time after the end of a pass before every decision about it can be final: legato octave
+    /// changes, unpitched attacks and octave checks look further ahead than picked notes.
+    public var settleDelay: Double {
+        let p = pitch.validated(), s = scoring.validated()
+        return max(detectorDelay, p.octaveChangeStable + p.pitchWindow + p.hop, s.unpitchedPitchEnd, s.octaveCheckSeconds) + liveMargin
+    }
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case timeline, pitch, scoring, synth, countInBars, liveMargin }
 
     public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let tree = try JSONValue(from: decoder)
+        var warnings: [String] = []
+        self = Self.decode(tree, warnings: &warnings)
+    }
+
+    /// Loads the configuration JSON. Each section falls back to its defaults on its own, so one bad value
+    /// never discards the rest of the tuning; problems are returned as human-readable warnings.
+    public static func load(from data: Data) -> (config: PracticeConfig, warnings: [String]) {
+        var warnings: [String] = []
+        guard let tree = try? JSONDecoder().decode(JSONValue.self, from: data) else {
+            return (PracticeConfig().validated(), ["Configuration file is not valid JSON: defaults used."])
+        }
+        return (decode(tree, warnings: &warnings).validated(), warnings)
+    }
+
+    private static func decode(_ tree: JSONValue, warnings: inout [String]) -> PracticeConfig {
         let d = PracticeConfig()
-        timeline = try c.decodeIfPresent(TimelineConfig.self, forKey: .timeline) ?? d.timeline
-        pitch = try Self.partial(c, .pitch, default: d.pitch)
-        scoring = try Self.partial(c, .scoring, default: d.scoring)
-        synth = try Self.partial(c, .synth, default: d.synth)
-        countInBars = try c.decodeIfPresent(Int.self, forKey: .countInBars) ?? d.countInBars
-        liveMargin = try c.decodeIfPresent(Double.self, forKey: .liveMargin) ?? d.liveMargin
-    }
+        guard case .object(let root) = tree else {
+            warnings.append("Configuration root is not an object: defaults used.")
+            return d
+        }
+        let known = Set(CodingKeys.allCases.map(\.rawValue))
+        for key in root.keys.sorted() where !known.contains(key) { warnings.append("Unknown key '\(key)' ignored.") }
 
-    /// Decodes a nested config where only some keys may be present: missing keys keep the defaults.
-    private static func partial<T: Codable>(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys, default value: T) throws -> T {
-        guard c.contains(key) else { return value }
-        let provided = try c.decode(JSONValue.self, forKey: key)
-        let defaults = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
-        let merged = defaults.merging(provided)
-        return try JSONDecoder().decode(T.self, from: JSONEncoder().encode(merged))
-    }
-
-    /// Loads the configuration JSON; any problem falls back to the defaults for the affected part.
-    public static func load(from data: Data) -> PracticeConfig {
-        ((try? JSONDecoder().decode(PracticeConfig.self, from: data)) ?? PracticeConfig()).validated()
+        func section<T: Codable>(_ key: CodingKeys, _ value: T) -> T {
+            guard let provided = root[key.rawValue] else { return value }
+            do {
+                let defaults = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
+                if case .object(let given) = provided, case .object(let base) = defaults {
+                    for k in given.keys.sorted() where base[k] == nil { warnings.append("Unknown key '\(key.rawValue).\(k)' ignored.") }
+                }
+                return try JSONDecoder().decode(T.self, from: JSONEncoder().encode(defaults.merging(provided)))
+            } catch {
+                warnings.append("Section '\(key.rawValue)' has an invalid value: its defaults are used.")
+                return value
+            }
+        }
+        var c = d
+        c.timeline = section(.timeline, d.timeline)
+        c.pitch = section(.pitch, d.pitch)
+        c.scoring = section(.scoring, d.scoring)
+        c.synth = section(.synth, d.synth)
+        c.countInBars = section(.countInBars, d.countInBars)
+        c.liveMargin = section(.liveMargin, d.liveMargin)
+        return c
     }
 }
 

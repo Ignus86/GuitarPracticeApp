@@ -32,7 +32,7 @@ docs/                    PROMPT, STATUS, DECISIONS; (planned) SETUP_TESTFLIGHT, 
 Arrow `A → B` means "A depends on B". Dependencies point only toward base modules, never the reverse.
 Pure (must build/test on Linux + Windows; **no** AVFoundation/Accelerate/UIKit/SwiftUI):
 - TabModel (no deps) ← TabImport, Timeline ← TabSynth; PitchDSP, Scoring standalone where possible
-- PracticeCore → Timeline, Scoring, PitchDSP (via protocols)
+- PracticeCore → TabModel, Timeline, TabSynth, PitchDSP, Scoring (adapters + protocols; defines PracticeStore for Persistence)
 iOS-only: AudioEngine, Persistence (implements protocol from PracticeCore), TabUI, App (→ everything).
 When adding a pure module: add it to the `matrix.package` lists in `.github/workflows/ci.yml`
 and to `packages:` in `project.yml` if the app uses it.

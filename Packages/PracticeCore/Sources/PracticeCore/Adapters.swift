@@ -7,6 +7,8 @@ import Timeline
 public protocol NoteDetecting: AnyObject {
     /// Feeds samples; returns events and pitch samples confirmed so far. Times are seconds since the first sample.
     func process(_ samples: [Float]) -> (events: [PlayedEvent], pitch: [PitchSample])
+    /// Emits what is still waiting (end of a take).
+    func flush() -> [PlayedEvent]
 }
 
 /// Adapter from `NoteTranscriber` to `NoteDetecting`.
@@ -21,6 +23,8 @@ public final class TranscriberDetector: NoteDetecting {
         let t = transcriber.process(samples)
         return (t.notes.map(ScoringAdapter.event), t.frames.compactMap { f in f.midi.map { PitchSample(time: f.time, midi: $0) } })
     }
+
+    public func flush() -> [PlayedEvent] { transcriber.flush().map(ScoringAdapter.event) }
 }
 
 /// Conversions between module types (Scoring knows nothing about tablature or audio).

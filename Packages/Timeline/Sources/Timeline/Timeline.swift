@@ -168,3 +168,10 @@ enum Swing {
         return pairStart + warped
     }
 }
+
+extension TimelineConfig {
+    /// Values from an editable file, clamped to safe ranges.
+    public func validated() -> TimelineConfig {
+        TimelineConfig(minBendCentsForTarget: min(max(minBendCentsForTarget, 0), 1200))
+    }
+}

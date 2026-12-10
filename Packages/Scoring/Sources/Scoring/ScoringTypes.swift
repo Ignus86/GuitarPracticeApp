@@ -69,7 +69,7 @@ public enum Difficulty: String, Sendable, Hashable, Codable, CaseIterable {
     case easy, normal, hard
 }
 
-public enum NoteOutcome: String, Sendable, Hashable, Codable {
+public enum NoteOutcome: String, Sendable, Hashable, Codable, CodingKeyRepresentable {
     /// Right note, in the central part of the window.
     case perfect
     /// Right note, early / late but inside the window.
